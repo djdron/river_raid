@@ -188,6 +188,21 @@ public:
 		plane_.fuel = 0xFF;
 	}
 
+	// The objects the display drew this frame (the checks: nxcheck): each one's first scanline,
+	// position, size, rows and their colours (the first row on the first scanline). Fixed
+	// arrays, so that a frame allocates nothing: an object has at most $80 rows (display.cpp).
+	struct DrawnObject {
+		static constexpr int kMaxRows = 0x80;
+		int slot = 0, first = 0;
+		uint8_t x = 0, size = 0;
+		bool edge = false;        // tested against the river's edge (turnsAtEdge)
+		bool bridge = false;
+		int count = 0;            // rows
+		int left = 0, right = 0;  // the box across: the clocks of the set dots over all rows
+		std::array<uint8_t, kMaxRows> rows{}, colours{};
+	};
+	const std::vector<DrawnObject> &drawn() const { return drawn_; }
+
 	// The state as the original keeps it in RAM ($0000-$3FFF), for the checks against traces
 	// of the original (src/game_ram.cpp): the game's own bytes and those of its parts.
 	void mapRam(RamMap &m);
@@ -230,19 +245,8 @@ private:
 		uint8_t bankColour = 0;
 	};
 	std::array<Scanline, 262> scan_{};
-	// ... and each object's first scanline, position, size, rows and their colours (the first
-	// row on the first scanline). Fixed arrays, so that a frame allocates nothing: an object has
-	// at most $80 rows (display.cpp). The vector keeps its capacity from frame to frame.
-	struct DrawnObject {
-		static constexpr int kMaxRows = 0x80;
-		int slot = 0, first = 0;
-		uint8_t x = 0, size = 0;
-		bool edge = false;        // tested against the river's edge (turnsAtEdge)
-		bool bridge = false;
-		int count = 0;            // rows
-		int left = 0, right = 0;  // the box across: the clocks of the set dots over all rows
-		std::array<uint8_t, kMaxRows> rows{}, colours{};
-	};
+	// ... and each object (DrawnObject, above). The vector keeps its capacity from frame to
+	// frame.
 	std::vector<DrawnObject> drawn_;
 	// A sprite's graphics bits on a scanline: 0 the shell, 1 the tank, 2 the plane (players,
 	// 8 bits), 4 the helicopter's missile, 5 the bullet (missiles, 2 bits)
