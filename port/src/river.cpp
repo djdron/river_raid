@@ -7,44 +7,25 @@
 
 namespace rr {
 
-River::Runs River::makeRuns(const uint8_t *line) {
-	Runs r;
-	int prev = 0;
-	for (int i = 0; i < kLineBytes; i++) {
-		const uint8_t byte = line[i];
-		if (byte == uint8_t(prev * 0x55)) continue;   // 4 pixels of the run's colour (most bytes)
-		for (int p = 4 * i; p < 4 * i + 4; p++) {
-			const int v = (byte >> (6 - 2 * (p & 3))) & 3;
-			if (v == prev) continue;
-			if (prev) r.b[r.n++] = uint8_t(p);
-			if (v) { r.a[r.n] = uint8_t(p); r.colour[r.n] = uint8_t(v); }
-			prev = v;
-		}
-	}
-	if (prev) r.b[r.n++] = uint8_t(kLineBytes * 4);
-	return r;
-}
-
 void River::clear() {
 	lines.clear();
-	bankLines.clear();
-	runs.clear();
+	shores.clear();
 	lineBank.clear();
 	lineStates.clear();
 }
 
-void River::add(const World &world, const Line &line, const Line &bank) {
+void River::add(const World &world, const Line &line, const Shores &sh) {
 	lines.push(line);
 	lineBank.push(lineBankColour(world.rom(), world.gen.s, world.objects));
-	bankLines.push(bank);
-	runs.push(makeRuns(bank.data()));
+	shores.push(sh);
 }
 
 void River::push(World &world) {
-	Line line, bank;
+	Line line;
+	Shores sh;
 	if (keepLineStates) lineStates.push(world.state());
-	world.nextLine(line.data(), bank.data());
-	add(world, line, bank);
+	world.nextLine(line.data(), &sh);
+	add(world, line, sh);
 	uint8_t topLo = uint8_t(top), topHi = uint8_t(top >> 8);
 	if (topLo < kLineBytes) topHi--;
 	topLo = uint8_t(topLo - kLineBytes);
@@ -56,11 +37,12 @@ void River::push(World &world) {
 void River::rebuild(World world, const World::State &oldest, int count) {
 	world.setState(oldest);
 	clear();
-	Line line, bank;
+	Line line;
+	Shores sh;
 	for (int i = 0; i < count; i++) {
 		if (keepLineStates) lineStates.push(world.state());
-		world.nextLine(line.data(), bank.data());
-		add(world, line, bank);
+		world.nextLine(line.data(), &sh);
+		add(world, line, sh);
 	}
 }
 

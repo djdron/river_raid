@@ -289,34 +289,34 @@ void RiverGen::startDecoration() {
 // $AA8C-$AB75: draw the line. Runs of whole bytes (bank, water, island) with 2-byte edge
 // pieces where they meet (from the table at $B800, chosen by the pixel within the byte), plus
 // a row of the decoration bitmap. Horizontal positions x are in pixels; 4 pixels per byte.
-void RiverGen::drawLine(uint8_t out[kLineBytes], uint8_t *bank) {
+// The shores come from the edge pieces: each is where the water meets land.
+void RiverGen::drawLine(uint8_t out[kLineBytes], Shores *shores) {
 	uint8_t buf[256] = {};
-	uint8_t plain[256] = {};                            // the same without decoration
 	int pos = 0;                                        // $B4: bytes written so far
+	int shore[4], shoreCount = 0;                       // each edge piece's x (left to right)
 	const uint8_t bankFill = s.flashLines ? kFlashBytes : kBankBytes;   // sub $AFF4
 	// count bytes of one value; nothing when count is 0 or above $80 (a negative count)
 	auto fill = [&](uint8_t count, uint8_t value) {
 		if (count == 0 || count > 0x80) return;
-		for (int i = 0; i < count; i++) buf[(pos + i) & 0xFF] = plain[(pos + i) & 0xFF] = value;
+		for (int i = 0; i < count; i++) buf[(pos + i) & 0xFF] = value;
 		pos += count;
 	};
 	auto edgeIndex = [](uint8_t x) { return lo((x & 3) << 2); };   // pixel within the byte
 	auto edgePiece = [&](uint8_t piece) {               // sub $B03B
-		buf[pos & 0xFF] = plain[pos & 0xFF] = rom_.edgePiece(piece);
-		buf[(pos + 1) & 0xFF] = plain[(pos + 1) & 0xFF] = rom_.edgePiece(lo(piece + 1));
+		buf[pos & 0xFF] = rom_.edgePiece(piece);
+		buf[(pos + 1) & 0xFF] = rom_.edgePiece(lo(piece + 1));
+		shore[shoreCount++] = 4 * pos + ((piece >> 2) & 3);   // its byte and its pixel in the byte
 		pos += 2;
 	};
 	// bank edge pieces: the flashing set is $10 further
 	auto bankEdge = [&](uint8_t piece) { edgePiece(s.flashLines ? lo(piece + 0x10) : piece); };   // sub $B034
 	auto decoRow = [&]() {                              // sub $B01A
-		for (int i = s.decoWidth - 1; i >= 0; i--) {
-			buf[(pos + i) & 0xFF] = rom_.at(uint16_t(s.decoBitmap + i));
-			plain[(pos + i) & 0xFF] = bankFill;
-		}
+		for (int i = s.decoWidth - 1; i >= 0; i--) buf[(pos + i) & 0xFF] = rom_.at(uint16_t(s.decoBitmap + i));
 		s.decoBitmap = uint16_t(s.decoBitmap + s.decoWidth);
 		pos += s.decoWidth;
 	};
 	const bool island = s.islandFlags & kIsland;
+	bool smallIsland = false;
 	const bool decoRowsLeft = s.lineInBlock < s.decoRows;
 
 	// left bank up to the water; without an island the extra width is bank too
@@ -341,6 +341,7 @@ void RiverGen::drawLine(uint8_t out[kLineBytes], uint8_t *bank) {
 			x = lo((water >> 1) + x);
 			fill(lo((x >> 2) - pos), kWaterBytes);
 			const bool small = s.islandWidth < 8;
+			smallIsland = small;
 			edgePiece(lo(edgeIndex(x) + 2 + (small ? 0x10 : 0)));
 			int carry = s.islandWidth >> 7;             // $AAEF: x += 2 * island width
 			x = addWithCarry(lo(s.islandWidth << 1), x, carry);
@@ -377,7 +378,17 @@ void RiverGen::drawLine(uint8_t out[kLineBytes], uint8_t *bank) {
 	}
 	fill(count, bankFill);
 	std::memcpy(out, buf, kLineBytes);
-	if (bank) std::memcpy(bank, plain, kLineBytes);
+	if (!shores) return;
+	// The pieces: the left bank's, the island's start and end (if drawn), the right bank's. A
+	// left one is bank up to its x, edge for 4 pixels, then water; a right one the other way.
+	Shores &sh = *shores;
+	sh = Shores();
+	for (int i = 0; i + 1 < shoreCount; i += 2) sh.water[sh.waters++] = {shore[i] + 4, shore[i + 1]};
+	if (!s.flashLines) {
+		sh.bank[sh.banks++] = {0, shore[0]};
+		if (shoreCount == 4 && !smallIsland) sh.bank[sh.banks++] = {shore[1] + 4, shore[2]};
+		sh.bank[sh.banks++] = {shore[shoreCount - 1] + 4, kLineBytes * 4};
+	}
 }
 
 // Respawn (also used for the game start): sub $B0F1 resets the river and puts a bridge at
@@ -429,13 +440,13 @@ void RiverGen::startGame(int gameNumber, bool pal) {
 	restoreCheckpoint();
 }
 
-void RiverGen::nextLine(uint8_t line[kLineBytes], uint8_t *bank, const BankObstacle &obstacle) {
+void RiverGen::nextLine(uint8_t line[kLineBytes], Shores *shores, const BankObstacle &obstacle) {
 	obstacle_ = &obstacle;
 	countLines();
 	changeIsland();
 	moveBank();
 	startDecoration();
-	drawLine(line, bank);
+	drawLine(line, shores);
 	obstacle_ = nullptr;
 	if (s.flashLines) s.flashLines--;   // ($AB76)
 }

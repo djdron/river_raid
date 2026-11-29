@@ -16,9 +16,9 @@ void World::restoreCheckpoint() {
 	objects.restoreCheckpoint(gen.s, *rom_);
 }
 
-void World::nextLine(uint8_t line[kLineBytes], uint8_t *bank) {
+void World::nextLine(uint8_t line[kLineBytes], Shores *shores) {
 	const BankObstacle obstacle = objects.obstacle();
-	gen.nextLine(line, bank, obstacle);
+	gen.nextLine(line, shores, obstacle);
 	objects.afterLine(gen.s, *rom_);
 }
 

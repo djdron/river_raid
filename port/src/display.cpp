@@ -10,7 +10,7 @@
 // other); the shell is not tested against a bridge. The others (bank, edge, plane and shell,
 // missile and plane) hold slot 0 when they happen anywhere on the sprites' rows. An object's
 // edge bit (helicopters, balloons, ships) from all its rows, each row by its first and last
-// dots against the line's edge runs (no bit by bit, so a run in a hole of a row counts); the
+// dots against the line's shores (no bit by bit, so an edge in a hole of a row counts); the
 // other sprites against the bank and the edge (tank, plane, missile, bullet) the same way. The
 // game differs from the original on 0.01-0.25% of frames (docs/DLI_REMOVAL.md, RR_GEOMCHECK on
 // the branch dli_removal): a touch the original sees a frame later or not at all. The bank's
@@ -94,21 +94,34 @@ Mask spriteMask(const Span &sp) {
 	return m;
 }
 
-// A sprite's or an object's row against a scanline's playfield: the row's first and last dots
-// (its span) against each run of the colours wanted (bit 0 bank, 1 edge), no bit by bit (a run
-// between them counts even when it falls into a hole of the row). The colours touched.
-uint8_t spanTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const River::Runs *runs, uint8_t wanted) {
-	if (!bits || !runs) return 0;
+// A sprite's or an object's row against a line's shores: the row's first and last dots (its
+// span, on the line) against the colours wanted (bit 0 bank, 1 edge), no bit by bit (what lies
+// between them counts even when it falls into a hole of the row). The span touches the bank
+// when it overlaps a stretch of bank; the edge, which lies between the bank and the water,
+// when it is neither inside one stretch of water nor inside one stretch of bank. The colours
+// touched.
+uint8_t spanTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const Shores *shores, uint8_t wanted) {
+	if (!bits || !shores) return 0;
 	const Span sp = spriteSpan(bits, count, hpos, size);
+	const int a = std::max(sp.left, 0), b = std::min(sp.right, kClocks);
+	if (a >= b) return 0;
+	auto inside = [&](const Shores::Stretch *st, int n) {
+		for (int i = 0; i < n; i++)
+			if (st[i].a <= a && b <= st[i].b) return true;
+		return false;
+	};
+	auto overlaps = [&](const Shores::Stretch *st, int n) {
+		for (int i = 0; i < n; i++)
+			if (st[i].a < b && a < st[i].b) return true;
+		return false;
+	};
 	uint8_t hits = 0;
-	for (int i = 0; i < runs->n && runs->a[i] < sp.right; i++) {   // (the runs go left to right)
-		const uint8_t bit = uint8_t(1 << (runs->colour[i] - 1));
-		if ((wanted & bit) && runs->b[i] > sp.left) hits |= bit;
-	}
+	if ((wanted & 1) && overlaps(shores->bank, shores->banks)) hits |= 1;
+	if ((wanted & 2) && !inside(shores->water, shores->waters) && !inside(shores->bank, shores->banks)) hits |= 2;
 	return hits;
 }
-bool edgeTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const River::Runs *runs) {
-	return spanTouches(bits, count, hpos, size, runs, 2) != 0;
+bool edgeTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const Shores *shores) {
+	return spanTouches(bits, count, hpos, size, shores, 2) != 0;
 }
 // Two sprites' rows on a scanline: their spans, then bit by bit where they meet (on the line).
 bool spritesTouch(uint8_t bitsA, int countA, uint8_t hposA, uint8_t sizeA, uint8_t bitsB, int countB, uint8_t hposB, uint8_t sizeB) {
@@ -140,9 +153,9 @@ void Game::display() {
 		default: bits = spriteRow(5, l); hpos = uint8_t(plane_.x + 4); break;
 		}
 	};
-	auto pfAt = [&](int l) -> const River::Runs * {
+	auto pfAt = [&](int l) -> const Shores * {
 		const int r = l - kRiverFirstLine;
-		return r < kRiverLines ? river_.runsAt(r) : nullptr;
+		return r < kRiverLines ? river_.shoresAt(r) : nullptr;
 	};
 	struct Rows { int y0 = 0, y1 = -1; };
 	auto box = [&](int y0, int y1) { Rows b; b.y0 = std::max(y0, kFirstLine); b.y1 = std::min(y1, kLines - 1); return b; };
@@ -215,7 +228,7 @@ void Game::display() {
 		}
 		return false;
 	};
-	// (the edge: each row's first and last dots against the line's edge runs, edgeTouches)
+	// (the edge: each row's first and last dots against the line's shores, edgeTouches)
 	auto edgeOf = [&](const ObjectRows &o) {
 		if (!o.edge) return false;
 		for (int i = 0; i < o.count; i++)

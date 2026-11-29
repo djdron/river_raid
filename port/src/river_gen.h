@@ -37,6 +37,17 @@ constexpr uint8_t kIslandOpening = 0x40;
 constexpr uint8_t kDecoLeft = 0x80;
 
 
+// A line as the collisions see it (display.cpp): where its bank (green) and its water are,
+// pixels a..b-1 (0-191), left to right. The edge (brown) is what lies between them: the 4
+// pixels next to the water where the generator puts a shore, more at a small island. A
+// flashing line (at a bridge's road) draws its bank in the edge's colour: it has no bank.
+// Houses and roads are not looked at (as if the line had no decoration).
+struct Shores {
+	struct Stretch { int a = 0, b = 0; };
+	Stretch bank[3], water[2];
+	int banks = 0, waters = 0;
+};
+
 // The object still being drawn in at the top, which the bank keeps clear of (Objects::obstacle)
 struct BankObstacle {
 	bool present = false;          // an enemy, bridge or depot (type 8 and up) is entering
@@ -117,10 +128,9 @@ public:
 	void sectionCheckpoint();
 
 	// Generate one line; writes the bitmap into line[0..47].
-	// `bank`, if given, gets the line without its decoration (houses, roads): the bank fill
-	// where the decoration is drawn (for the collisions with the bank, display.cpp)
+	// `shores`, if given, gets where its bank and water are (for the collisions, display.cpp)
 	// `obstacle`: the object entering at the top, which the bank keeps clear of
-	void nextLine(uint8_t line[kLineBytes], uint8_t *bank, const BankObstacle &obstacle);
+	void nextLine(uint8_t line[kLineBytes], Shores *shores, const BankObstacle &obstacle);
 
 	// Where the games start. Games 1-8 have 4 starting points, 2 games each (one and two
 	// players): bridges 1, 5, 20 and 50 of the same river. The cartridge stores, for each, the
@@ -147,7 +157,7 @@ private:
 	void moveBank();                          // $A826-$A96B
 	bool bankWouldHitObject(bool movingLeft) const;   // $A8D2-$A95E
 	void startDecoration();                   // $A96C-$A9D6
-	void drawLine(uint8_t line[kLineBytes], uint8_t *bank);  // $AA8C-$AB75
+	void drawLine(uint8_t line[kLineBytes], Shores *shores);  // $AA8C-$AB75
 };
 
 }  // namespace rr
