@@ -105,11 +105,11 @@ Which object wakes up when is decided by POKEY's RANDOM register, a hardware cou
 |---|---|
 | `src/rom.h` | the cartridge image and named accessors for every table the port reads from it (shapes, colours, points, generator tables, panel text...); object types |
 | `src/fixed.h` | the game's small number types, kept as the original keeps them: bytes that wrap round, a fraction byte whose carry moves a whole one on, BCD counters (`Bcd<N>`); `tools/fixed_check.cpp` tests them |
-| `src/river_gen.h/.cpp` | the river generator: `RiverGen::startGame(n)`, then `nextLine(line, bank, obstacle)` — one screen line per call; of the objects it knows only where the one being drawn in at the top is (`BankObstacle`) |
+| `src/river_gen.h/.cpp` | the river generator: `RiverGen::startGame(n)`, then `nextLine(line, shores, obstacle)` — one screen line per call; of the objects it knows only where the one being drawn in at the top is (`BankObstacle`) |
 | `src/objects.h/.cpp` | the objects: `Objects` keeps the 11 slots, the tank, its shell and the helicopter's missile, and places new objects as the river comes (`afterLine`); a class per kind of behaviour (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) animates and moves them |
 | `src/tank.h/.cpp` | the tank on the bank road, its shell and the helicopter's missile, with their moves |
 | `src/world.h/.cpp` | `World`: the river and the objects run together a line at a time; `World::State` is what saved states keep of them |
-| `src/river.h/.cpp` | the river on the screen: its lines, the same without decoration and as runs of one colour (for the collisions), the top line's address in the original's screen memory |
+| `src/river.h/.cpp` | the river on the screen: its lines, each line's shores (where its bank and water are, recorded by the generator: the collisions look at them), the top line's address in the original's screen memory |
 | `src/river_draw.h/.cpp` | drawing a line as on screen: bank shades, roads at bridges, object sprites (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | the plane (steering, speed, fuel, its state) and its bullet |
 | `src/match.h/.cpp` | the match: the game number, whose turn it is, both players' score, bridges and lives, the high scores; points and bonus planes; how they show in the panel |

@@ -199,6 +199,16 @@ sostituiscono.
     un OR per riga invece di un intervallo per riga: la prima versione costava più di quanto
     risparmiava (0,394 miliardi di istruzioni contro 0,380 senza riquadri), ora 0,356 miliardi;
     1,64–1,69 s.
+28. Le rive del fiume direttamente dal generatore: una riga è dove stanno la sua riva e la sua
+    acqua (`Shores`: fino a 3 tratti di riva, 2 d'acqua), registrate da `drawLine` dai suoi
+    pezzi di bordo (un pezzo sinistro: riva fino alla sua x, acqua da x + 4; uno destro al
+    contrario; una riga lampeggiante e un'isola piccola non hanno riva). Le righe non si
+    ridisegnano più senza decorazioni per tagliarle pixel per pixel in sequenze di un colore
+    (`bankLines`, `Runs`, `makeRuns` tolti). `spanTouches`: la riva quando l'estensione di una
+    riga sovrappone un tratto di riva, il bordo quando non sta né dentro un tratto d'acqua né
+    dentro uno di riva. I port ZX fanno lo stesso (river_raid_zx: 4 numeri a riga, 8 con
+    un'isola; su 27 000 righe lo stesso che con le sequenze). Tutte le 17 partite uguali;
+    `display_bench` più o meno altrettanto veloce (1,5-1,7 s).
 
 ## Prossimi passi
 

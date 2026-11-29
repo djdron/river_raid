@@ -320,7 +320,7 @@ El bit del borde de un objeto (P3PF: helicópteros, globos y barcos giran en el 
 una de sus filas como extensión, de su primer punto al último, frente a los tramos de píxeles del
 borde de la línea (`Beam::edgeTouches`), sin mirar punto a punto: un tramo dentro de un hueco de
 una fila cuenta, a diferencia de la comprobación bit a bit del original en GTIA. El Next lo
-comprueba así: por línea los tramos del borde, por fila del objeto sus dos extremos. En 20 000
+comprueba así: los dos extremos de cada fila del objeto frente a dónde están el agua y la orilla de la línea (4 u 8 números por línea). En 20 000
 fotogramas de partidas del bot (más de 100 contactos) el resultado nunca fue distinto de la
 comprobación punto a punto.
 
@@ -356,9 +356,12 @@ carretera, cada línea dibujada con el suyo.
 
 ### Cuánto cuesta y para qué
 
-La visualización son ahora tres bucles: las cajas de los sprites frente a los tramos de sus
-líneas, los pares de sprites donde sus cajas se encuentran, los objetos colocados desde sus slots y
-comprobados frente a la bala, el proyectil y el avión. No se recorre ninguna línea de barrido
-vacía. En el Next el mismo trabajo (`display_simple.asm`, `display_hits.asm` en river_raid_zx)
-toma 45 000–62 000 de sus 567 000 ciclos por fotograma a 28 MHz; sus CODE.md y NOTES.md tienen las
-cifras rutina a rutina.
+El display son ahora tres bucles: los recuadros de los sprites contra las orillas de sus
+líneas (dónde están la orilla y el agua), los pares de sprites cuyos recuadros se encuentran,
+los objetos colocados desde sus huecos y probados contra la bala, el proyectil y el avión. No
+se recorre ninguna línea de barrido vacía. En el Next el mismo trabajo (`display_simple.asm`,
+`display_hits.asm` en river_raid_zx) ocupa unos 27 000 ciclos de sus 567 000 por fotograma a
+28 MHz en el juego normal y unos 39 000 a todo gas desde el puente 80 con todos los huecos
+ocupados: los puntos que compara llegan ya desplazados desde tablas, y cada línea del río son
+4 u 8 números que escribe su generador. Su CODE.md y NOTES.md tienen los números rutina por
+rutina.

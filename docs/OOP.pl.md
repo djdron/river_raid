@@ -187,6 +187,15 @@ zastępują.
     szukania skrajnych kropek w każdym wierszu: pierwsza wersja kosztowała więcej, niż
     oszczędzała (0,394 mld instrukcji wobec 0,380 mld w ogóle bez ramek), teraz 0,356 mld;
     1,64–1,69 s.
+28. Brzegi rzeki wprost z generatora: linia to miejsce jej brzegu i wody (`Shores`: do 3
+    odcinków brzegu, 2 wody), zapisywane przez `drawLine` z jego kawałków krawędzi (lewy
+    kawałek: brzeg do jego x, woda od x + 4; prawy odwrotnie; migająca linia i mała wyspa nie
+    mają brzegu). Linie nie są już rysowane ponownie bez ozdób i cięte piksel po pikselu na
+    odcinki jednego koloru (`bankLines`, `Runs`, `makeRuns` usunięte). `spanTouches`: brzeg,
+    gdy rozpiętość wiersza zachodzi na odcinek brzegu, krawędź, gdy nie leży ani w jednym
+    odcinku wody, ani w jednym odcinku brzegu. Porty ZX robią tak samo (river_raid_zx: 4 liczby
+    na linię, 8 z wyspą; na 27 000 linii to samo co odcinki). Wszystkie 17 przebiegów takie
+    same; `display_bench` mniej więcej tak samo szybki (1,5–1,7 s).
 
 ## Dalej
 

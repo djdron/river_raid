@@ -302,8 +302,8 @@ nie spóźniła się względem obiektu, więc przycinają je tylko góra i konie
 Bit krawędzi obiektu (P3PF: helikoptery, balony, statki zawracają przy krawędzi) pochodzi z każdego
 jego wiersza jako zakresu, od pierwszego punktu do ostatniego, względem odcinków pikseli krawędzi
 linii (`Beam::edgeTouches`), bez sprawdzania punkt po punkcie: odcinek wewnątrz dziury wiersza się
-liczy, inaczej niż w sprawdzaniu bit po bicie w GTIA oryginału. Tak sprawdza Next: na linię
-odcinki krawędzi, na wiersz obiektu jego dwa końce. W 20 000 klatek gier bota (ponad 100 dotknięć)
+liczy, inaczej niż w sprawdzaniu bit po bicie w GTIA oryginału. Tak sprawdza Next: dwa końce
+wiersza obiektu przeciw temu, gdzie w linii jest woda i brzeg (4 lub 8 liczb na linię). W 20 000 klatek gier bota (ponad 100 dotknięć)
 wynik nigdy nie różnił się od sprawdzania punkt po punkcie.
 
 ### Pozostałe sprite'y względem brzegu i krawędzi tak samo
@@ -335,8 +335,11 @@ każda linia rysowana swoim.
 
 ### Ile to kosztuje i po co
 
-Wyświetlanie to teraz trzy pętle: ramki sprite'ów względem odcinków ich linii, pary sprite'ów tam,
-gdzie ich ramki się spotykają, obiekty postawione ze slotów i sprawdzone względem pocisku, pocisku
-czołgu i samolotu. Żadna pusta linia rastra nie jest przechodzona. Na Next ta sama praca
-(`display_simple.asm`, `display_hits.asm` w river_raid_zx) zajmuje 45 000–62 000 z jego 567 000
-taktów na klatkę przy 28 MHz; jego CODE.md i NOTES.md mają liczby procedura po procedurze.
+Wyświetlanie to teraz trzy pętle: prostokąty sprite'ów przeciw brzegom ich linii (gdzie brzeg
+i gdzie woda), pary sprite'ów, których prostokąty się spotykają, obiekty rozstawione według
+slotów i sprawdzane przeciw pociskowi, pociskowi czołgu i samolotowi. Żadna pusta linia
+obrazu nie jest przechodzona. Na Next ta sama praca (`display_simple.asm`, `display_hits.asm`
+w river_raid_zx) zajmuje około 27 000 cykli z jego 567 000 na klatkę przy 28 MHz w zwykłej grze
+i około 39 000 przy pełnym gazie od mostu 80, gdy zajęte są wszystkie sloty: porównywane
+punkty biorą się już przesunięte z tablic, a każda linia rzeki to 4 lub 8 liczb, które pisze
+jej generator. Jego CODE.md i NOTES.md mają liczby procedura po procedurze.

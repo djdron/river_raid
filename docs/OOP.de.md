@@ -203,6 +203,16 @@ den sie ersetzen.
     (sie haben eine Position und Breite), ein OR pro Zeile statt einer Spanne pro Zeile: Die
     erste Fassung kostete mehr, als sie sparte (0,394 Mrd. Befehle gegen 0,380 Mrd. ganz ohne
     Rahmen), jetzt 0,356 Mrd.; 1,64–1,69 s.
+28. Die Ufer des Flusses direkt vom Generator: eine Zeile ist, wo ihr Ufer und ihr Wasser sind
+    (`Shores`: bis zu 3 Strecken Ufer, 2 Wasser), die `drawLine` aus seinen Kantenstücken
+    festhält (ein linkes Stück: Ufer bis zu seinem x, Wasser ab x + 4; ein rechtes umgekehrt;
+    eine blinkende Zeile und eine kleine Insel haben kein Ufer). Die Zeilen werden nicht mehr
+    ohne ihre Verzierung neu gezeichnet und Pixel für Pixel in Läufe einer Farbe zerlegt
+    (`bankLines`, `Runs`, `makeRuns` entfernt). `spanTouches`: das Ufer, wenn die Spanne einer
+    Zeile eine Uferstrecke überlappt, die Kante, wenn sie weder in einer Wasserstrecke noch in
+    einer Uferstrecke liegt. Die ZX-Ports machen es ebenso (river_raid_zx: 4 Zahlen pro Zeile,
+    8 mit einer Insel; über 27 000 Zeilen dasselbe wie die Läufe). Alle 17 Läufe gleich;
+    `display_bench` etwa so schnell (1,5-1,7 s).
 
 ## Als Nächstes
 

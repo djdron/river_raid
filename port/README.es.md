@@ -105,11 +105,11 @@ Qué objeto despierta y cuándo lo decide el registro RANDOM de POKEY, un contad
 |---|---|
 | `src/rom.h` | la imagen del cartucho y funciones de acceso con nombre para cada tabla que el port lee de ella (formas, colores, puntos, tablas del generador, texto del panel...); tipos de objeto |
 | `src/fixed.h` | los pequeños tipos numéricos del juego, guardados como los guarda el original: bytes que dan la vuelta, un byte de fracción cuyo acarreo hace avanzar uno entero, contadores BCD (`Bcd<N>`); los comprueba `tools/fixed_check.cpp` |
-| `src/river_gen.h/.cpp` | el generador del río: `RiverGen::startGame(n)`, luego `nextLine(line, bank, obstacle)` — una línea de pantalla por llamada; de los objetos solo sabe dónde está el que está entrando por arriba (`BankObstacle`) |
+| `src/river_gen.h/.cpp` | el generador del río: `RiverGen::startGame(n)`, luego `nextLine(line, shores, obstacle)` — una línea de pantalla por llamada; de los objetos solo sabe dónde está el que está entrando por arriba (`BankObstacle`) |
 | `src/objects.h/.cpp` | los objetos: `Objects` guarda los 11 huecos, el tanque, su proyectil y el misil del helicóptero, y coloca objetos nuevos a medida que llega el río (`afterLine`); una clase por cada tipo de comportamiento (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) los anima y los mueve |
 | `src/tank.h/.cpp` | el tanque de la carretera de la orilla, su proyectil y el misil del helicóptero, con sus movimientos |
 | `src/world.h/.cpp` | `World`: el río y los objetos juntos, línea a línea; `World::State` es lo que guardan de ellos las partidas guardadas |
-| `src/river.h/.cpp` | el río en la pantalla: sus líneas, las mismas sin decoración y como tramos de un solo color (para las colisiones), la dirección de la línea superior en la memoria de pantalla del original |
+| `src/river.h/.cpp` | el río en la pantalla: sus líneas, las orillas de cada línea (dónde están su orilla y su agua, que anota el generador: las colisiones miran eso), la dirección de la línea de arriba en la memoria de pantalla del original |
 | `src/river_draw.h/.cpp` | dibujar una línea como en la pantalla: tonos de la orilla, carreteras en los puentes, sprites de los objetos (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | el avión (dirección, velocidad, combustible, estado) y su bala |
 | `src/match.h/.cpp` | la partida: número de juego, de quién es el turno, puntos, puentes y vidas de ambos jugadores, los récords; los puntos y los aviones de premio; cómo se muestran en el panel |

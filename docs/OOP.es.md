@@ -202,6 +202,16 @@ código que sustituyen.
     posición y tamaño), un OR por fila en lugar de un tramo por fila: la primera versión costaba
     más de lo que ahorraba (0,394 G instrucciones frente a 0,380 G sin recuadros), ahora 0,356
     G; 1,64–1,69 s.
+28. Las orillas del río directamente del generador: una línea es dónde están su orilla y su
+    agua (`Shores`: hasta 3 tramos de orilla, 2 de agua), que `drawLine` anota a partir de sus
+    piezas de borde (una pieza izquierda: orilla hasta su x, agua desde x + 4; una derecha al
+    revés; una línea que parpadea y una isla pequeña no tienen orilla). Las líneas ya no se
+    vuelven a dibujar sin adornos para cortarlas píxel a píxel en tramos de un color
+    (`bankLines`, `Runs`, `makeRuns` eliminados). `spanTouches`: la orilla cuando el tramo de
+    una fila se solapa con un tramo de orilla, el borde cuando no está ni dentro de un tramo de
+    agua ni dentro de uno de orilla. Los ports a ZX hacen lo mismo (river_raid_zx: 4 números
+    por línea, 8 con una isla; en 27 000 líneas lo mismo que los tramos). Los 17 recorridos
+    iguales; `display_bench` más o menos igual de rápido (1,5-1,7 s).
 
 ## Lo siguiente
 

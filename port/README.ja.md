@@ -105,11 +105,11 @@ river_view [rom] [オプション]
 |---|---|
 | `src/rom.h` | カートリッジのイメージと、移植版がそこから読む各テーブル（形、色、得点、生成器のテーブル、パネルの文字…）の名前付きアクセス関数。物体の種類 |
 | `src/fixed.h` | ゲームの小さな数値型。オリジナルの持ち方のまま：一周するバイト、桁上がりで整数部を進める小数部のバイト、BCD カウンター（`Bcd<N>`）。`tools/fixed_check.cpp` で検証 |
-| `src/river_gen.h/.cpp` | 川の生成器：`RiverGen::startGame(n)`、続いて `nextLine(line, bank, obstacle)`——1 回の呼び出しで画面 1 ライン。物体については、上端から入ってくる最中のものの位置だけを知る（`BankObstacle`） |
+| `src/river_gen.h/.cpp` | 川の生成器：`RiverGen::startGame(n)`、続いて `nextLine(line, shores, obstacle)`——1 回の呼び出しで画面 1 ライン。物体については、上端から入ってくる最中のものの位置だけを知る（`BankObstacle`） |
 | `src/objects.h/.cpp` | 物体：`Objects` は 11 のスロット、戦車、その砲弾、ヘリコプターのミサイルを持ち、川が来るにつれて新しい物体を置く（`afterLine`）。振る舞いの種類ごとのクラス（`Jet`、`Helicopter`、`Balloon`、`Ship`、`Bridge`、`FuelDepot`、`Explosion`）がアニメーションと移動を担う |
 | `src/tank.h/.cpp` | 岸の道路の戦車、その砲弾、ヘリコプターのミサイルと、それらの動き |
 | `src/world.h/.cpp` | `World`：川と物体をいっしょに 1 ラインずつ進める。`World::State` はセーブに残すその状態 |
-| `src/river.h/.cpp` | 画面上の川：そのライン、装飾を除いた同じラインとその単色の区間（衝突用）、オリジナルの画面メモリーでの最上ラインのアドレス |
+| `src/river.h/.cpp` | 画面上の川：そのライン、各ラインの岸（岸と水がどこにあるか。生成器が記録し、衝突はそれを見る）、オリジナルの画面メモリーでの最上ラインのアドレス |
 | `src/river_draw.h/.cpp` | 画面と同じようにラインを描く：岸の色合い、橋の道路、物体のスプライト（`drawScreenLine`） |
 | `src/plane.h`、`src/bullet.h` | 飛行機（操縦、速度、燃料、状態）とその弾 |
 | `src/match.h/.cpp` | 対戦：ゲーム番号、誰の番か、両プレイヤーの得点・橋・残機、ハイスコア。得点の加算とボーナスの飛行機。パネルへの表示 |

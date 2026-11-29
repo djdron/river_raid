@@ -311,8 +311,8 @@ and end cut them.
 An object's edge bit (P3PF: helicopters, balloons, ships turn at the edge) comes from each of
 its rows as a span, its first dot to its last, against the line's runs of edge pixels
 (`Beam::edgeTouches`), without looking dot by dot: a run inside a hole of a row counts, unlike
-the original's bit-by-bit test in GTIA. The Next tests it so: per line the edge's runs, per row
-its two ends. Over 20 000 frames of the bot's games (more than 100 touches) the result was
+the original's bit-by-bit test in GTIA. The Next tests it so: per row
+its two ends against where the line's water and bank are (4 or 8 numbers a line). Over 20 000 frames of the bot's games (more than 100 touches) the result was
 never different from the dot-by-dot test.
 
 ### The other sprites against the bank and the edge the same way
@@ -344,9 +344,11 @@ with the two greens and the road's colours, each line drawn with its own.
 
 ### What it costs and what it is for
 
-The display is now three loops: the sprites' boxes against the runs of their lines, the pairs
-of sprites where their boxes meet, the objects placed from their slots and tested against the
-bullet, the shell and the plane. No scanline is walked that holds nothing. On the Next the
-same work (`display_simple.asm`, `display_hits.asm` in river_raid_zx) takes 45 000-62 000
-cycles of its 567 000 a frame at 28 MHz; its CODE.md and NOTES.md have the numbers routine by
-routine.
+The display is now three loops: the sprites' boxes against their lines' shores (where the bank
+and the water are), the pairs of sprites where their boxes meet, the objects placed from their
+slots and tested against the bullet, the shell and the plane. No scanline is walked that holds
+nothing. On the Next the same work (`display_simple.asm`, `display_hits.asm` in river_raid_zx)
+takes about 27 000 cycles of its 567 000 a frame at 28 MHz in ordinary play, about 39 000 at
+full speed from bridge 80 with all slots taken: the dots it compares come ready shifted from
+tables, and each river line is 4 or 8 numbers its generator writes. Its CODE.md and NOTES.md
+have the numbers routine by routine.

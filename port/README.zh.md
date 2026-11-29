@@ -105,11 +105,11 @@ river_view [rom] [选项]
 |---|---|
 | `src/rom.h` | 卡带映像，以及移植版从中读取的每张表的具名访问函数（形状、颜色、分数、生成器表、状态栏文字……）；物体类型 |
 | `src/fixed.h` | 游戏的小数值类型，按原版的存放方式：会回绕的字节、进位推动整数字节的小数字节、BCD 计数器（`Bcd<N>`）；由 `tools/fixed_check.cpp` 检验 |
-| `src/river_gen.h/.cpp` | 河道生成器：`RiverGen::startGame(n)`，然后 `nextLine(line, bank, obstacle)`——每次调用生成一行屏幕；关于物体它只知道正在顶部出现的那个在哪里（`BankObstacle`） |
+| `src/river_gen.h/.cpp` | 河道生成器：`RiverGen::startGame(n)`，然后 `nextLine(line, shores, obstacle)`——每次调用生成一行屏幕；关于物体它只知道正在顶部出现的那个在哪里（`BankObstacle`） |
 | `src/objects.h/.cpp` | 物体：`Objects` 保存 11 个槽位、坦克、它的炮弹和直升机的导弹，并随着河道的到来放置新物体（`afterLine`）；每种行为一个类（`Jet`、`Helicopter`、`Balloon`、`Ship`、`Bridge`、`FuelDepot`、`Explosion`），负责动画和移动 |
 | `src/tank.h/.cpp` | 岸边道路上的坦克、它的炮弹和直升机的导弹，以及它们的移动 |
 | `src/world.h/.cpp` | `World`：河道和物体一起逐行运行；`World::State` 是存档中保存的它们的状态 |
-| `src/river.h/.cpp` | 屏幕上的河：它的各行、去掉装饰的同样各行及其单色线段（用于碰撞）、最上一行在原版屏幕内存中的地址 |
+| `src/river.h/.cpp` | 屏幕上的河：它的各行，每行的岸（河岸和水在哪里，由生成器记下：碰撞看的就是它），最上一行在原版屏幕内存中的地址 |
 | `src/river_draw.h/.cpp` | 像屏幕上那样绘制一行：河岸色调、桥边的公路、物体的精灵（`drawScreenLine`） |
 | `src/plane.h`、`src/bullet.h` | 飞机（转向、速度、燃料、状态）和它的子弹 |
 | `src/match.h/.cpp` | 一局游戏：游戏编号、轮到谁、两位玩家的分数、桥数和生命、最高分；加分和奖励飞机；它们在面板上的显示 |

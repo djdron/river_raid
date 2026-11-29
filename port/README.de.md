@@ -105,11 +105,11 @@ Welches Objekt wann erwacht, entscheidet POKEYs RANDOM-Register, ein Hardwarezä
 |---|---|
 | `src/rom.h` | das Modulabbild und benannte Zugriffsfunktionen für jede Tabelle, die die Portierung daraus liest (Formen, Farben, Punkte, Generatortabellen, Anzeigetext ...); Objekttypen |
 | `src/fixed.h` | die kleinen Zahlentypen des Spiels, so wie das Original sie hält: Bytes mit Überlauf, ein Bruchteil-Byte, dessen Übertrag ein ganzes weiterzählt, BCD-Zähler (`Bcd<N>`); `tools/fixed_check.cpp` prüft sie |
-| `src/river_gen.h/.cpp` | der Flussgenerator: `RiverGen::startGame(n)`, dann `nextLine(line, bank, obstacle)` — eine Bildschirmzeile pro Aufruf; von den Objekten kennt er nur die Lage des Objekts, das oben gerade hereinkommt (`BankObstacle`) |
+| `src/river_gen.h/.cpp` | der Flussgenerator: `RiverGen::startGame(n)`, dann `nextLine(line, shores, obstacle)` — eine Bildschirmzeile pro Aufruf; von den Objekten kennt er nur die Lage des Objekts, das oben gerade hereinkommt (`BankObstacle`) |
 | `src/objects.h/.cpp` | die Objekte: `Objects` hält die 11 Slots, den Panzer, seine Granate und die Rakete des Hubschraubers und setzt neue Objekte, während der Fluss kommt (`afterLine`); eine Klasse je Art von Verhalten (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) animiert und bewegt sie |
 | `src/tank.h/.cpp` | der Panzer auf der Uferstraße, seine Granate und die Rakete des Hubschraubers, mit ihren Bewegungen |
 | `src/world.h/.cpp` | `World`: Fluss und Objekte zusammen, Zeile für Zeile; `World::State` ist, was Spielstände von ihnen behalten |
-| `src/river.h/.cpp` | der Fluss auf dem Bildschirm: seine Zeilen, dieselben ohne Verzierung und als einfarbige Abschnitte (für die Kollisionen), die Adresse der obersten Zeile im Bildschirmspeicher des Originals |
+| `src/river.h/.cpp` | der Fluss auf dem Bildschirm: seine Zeilen, die Ufer jeder Zeile (wo ihr Ufer und ihr Wasser sind, vom Generator festgehalten: die Kollisionen sehen sie an), die Adresse der obersten Zeile im Bildschirmspeicher des Originals |
 | `src/river_draw.h/.cpp` | eine Zeile so zeichnen, wie sie auf dem Bildschirm aussieht: Ufertöne, Straßen an Brücken, Objekt-Sprites (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | das Flugzeug (Steuerung, Tempo, Treibstoff, Zustand) und sein Geschoss |
 | `src/match.h/.cpp` | die Partie: Spielnummer, wer dran ist, Punkte, Brücken und Leben beider Spieler, die Highscores; Punkte und Bonusflugzeuge; ihre Anzeige in der Statusleiste |

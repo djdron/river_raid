@@ -323,7 +323,7 @@ Das Kantenbit eines Objekts (P3PF: Hubschrauber, Ballons, Schiffe wenden an der 
 jeder seiner Zeilen als Spanne, vom ersten bis zum letzten Punkt, gegen die Läufe der Kantenpixel
 der Zeile (`Beam::edgeTouches`), ohne Punkt für Punkt zu schauen: ein Lauf in einem Loch einer
 Zeile zählt, anders als die Bit-für-Bit-Prüfung des Originals in GTIA. Der Next prüft es so: pro
-Zeile die Läufe der Kante, pro Objektzeile ihre zwei Enden. Über 20 000 Bilder der Bot-Spiele (mehr
+Objektzeile ihre zwei Enden gegen das, wo Wasser und Ufer der Zeile sind (4 oder 8 Zahlen pro Zeile). Über 20 000 Bilder der Bot-Spiele (mehr
 als 100 Berührungen) war das Ergebnis nie anders als bei der Punkt-für-Punkt-Prüfung.
 
 ### Die anderen Sprites gegen Ufer und Kante genauso
@@ -358,9 +358,11 @@ Zeile mit ihrer eigenen gezeichnet.
 
 ### Was es kostet und wofür
 
-Die Anzeige besteht jetzt aus drei Schleifen: die Rahmen der Sprites gegen die Läufe ihrer
-Zeilen, die Paare von Sprites, wo sich ihre Rahmen treffen, die aus ihren Slots gesetzten und
-gegen Kugel, Geschoss und Flugzeug geprüften Objekte. Keine Rasterzeile, die nichts enthält, wird
-durchlaufen. Auf dem Next braucht dieselbe Arbeit (`display_simple.asm`, `display_hits.asm` in
-river_raid_zx) 45 000–62 000 seiner 567 000 Takte pro Bild bei 28 MHz; seine CODE.md und NOTES.md
-haben die Zahlen Routine für Routine.
+Das Display sind jetzt drei Schleifen: die Rechtecke der Sprites gegen die Ufer ihrer Zeilen
+(wo Ufer und Wasser sind), die Paare von Sprites, deren Rechtecke sich treffen, die Objekte,
+aus ihren Slots platziert und gegen Geschoss, Granate und Flugzeug getestet. Keine Scanline
+ohne Inhalt wird abgelaufen. Auf dem Next braucht dieselbe Arbeit (`display_simple.asm`,
+`display_hits.asm` in river_raid_zx) im normalen Spiel etwa 27 000 Takte seiner 567 000 pro
+Bild bei 28 MHz, bei Vollgas ab Brücke 80 mit allen Slots belegt etwa 39 000: die Punkte, die
+es vergleicht, kommen schon verschoben aus Tabellen, und jede Flusszeile sind 4 oder 8 Zahlen,
+die ihr Generator schreibt. Seine CODE.md und NOTES.md haben die Zahlen Routine für Routine.

@@ -105,11 +105,11 @@ To, który obiekt kiedy się budzi, rozstrzyga rejestr RANDOM układu POKEY, spr
 |---|---|
 | `src/rom.h` | obraz kartridża i nazwane funkcje dostępu do każdej tablicy, którą port z niego czyta (kształty, kolory, punkty, tablice generatora, tekst panelu...); typy obiektów |
 | `src/fixed.h` | małe typy liczbowe gry, trzymane tak jak w oryginale: bajty z zawijaniem, bajt części ułamkowej, którego przeniesienie przesuwa całość, liczniki BCD (`Bcd<N>`); sprawdza je `tools/fixed_check.cpp` |
-| `src/river_gen.h/.cpp` | generator rzeki: `RiverGen::startGame(n)`, potem `nextLine(line, bank, obstacle)` — jedna linia ekranu na wywołanie; o obiektach wie tylko, gdzie jest ten, który właśnie wchodzi u góry (`BankObstacle`) |
+| `src/river_gen.h/.cpp` | generator rzeki: `RiverGen::startGame(n)`, potem `nextLine(line, shores, obstacle)` — jedna linia ekranu na wywołanie; o obiektach wie tylko, gdzie jest ten, który właśnie wchodzi u góry (`BankObstacle`) |
 | `src/objects.h/.cpp` | obiekty: `Objects` trzyma 11 slotów, czołg, jego pocisk i rakietę helikoptera i rozstawia nowe obiekty w miarę napływu rzeki (`afterLine`); klasa na każdy rodzaj zachowania (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) animuje je i porusza |
 | `src/tank.h/.cpp` | czołg na drodze przy brzegu, jego pocisk i rakieta helikoptera, z ich ruchem |
 | `src/world.h/.cpp` | `World`: rzeka i obiekty razem, linia po linii; `World::State` to to, co zachowują o nich zapisy stanu |
-| `src/river.h/.cpp` | rzeka na ekranie: jej linie, te same bez ozdób i jako odcinki jednego koloru (do kolizji), adres górnej linii w pamięci ekranu oryginału |
+| `src/river.h/.cpp` | rzeka na ekranie: jej linie, brzegi każdej linii (gdzie jest jej brzeg i woda, zapisywane przez generator: na nie patrzą kolizje), adres górnej linii w pamięci ekranu oryginału |
 | `src/river_draw.h/.cpp` | rysowanie linii tak jak na ekranie: odcienie brzegu, drogi przy mostach, sprite'y obiektów (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | samolot (sterowanie, prędkość, paliwo, stan) i jego pocisk |
 | `src/match.h/.cpp` | partia: numer gry, czyja kolej, punkty, mosty i życia obu graczy, rekordy; naliczanie punktów i premiowe samoloty; ich wyświetlanie na panelu |

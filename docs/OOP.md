@@ -183,6 +183,15 @@ replace.
     (they share one position and size), one OR a row instead of a span a row: the first version
     cost more than it saved (0.394 G instructions against 0.380 G with no boxes), now 0.356 G;
     1.64-1.69 s.
+28. The river's shores straight from the generator: a line is where its bank and its water are
+    (`Shores`: up to 3 stretches of bank, 2 of water), which `drawLine` records from its edge
+    pieces (a left piece: bank up to its x, water from x + 4; a right one the other way; a
+    flashing line and a small island have no bank). The lines are no longer drawn again without
+    their decoration and cut into runs of one colour pixel by pixel (`bankLines`, `Runs`,
+    `makeRuns` gone). `spanTouches`: the bank when a row's span overlaps a stretch of bank, the
+    edge when it is inside neither a stretch of water nor one of bank. The ZX ports do the same
+    (river_raid_zx: 4 numbers a line, 8 with an island; over 27 000 lines the same as the runs).
+    All 17 runs the same; `display_bench` about as fast (1.5-1.7 s).
 
 ## Next
 

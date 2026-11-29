@@ -319,7 +319,7 @@ Il bit del bordo di un oggetto (P3PF: elicotteri, mongolfiere, navi girano al bo
 ciascuna sua riga come estensione, dal primo punto all'ultimo, contro le sequenze di pixel del
 bordo della riga (`Beam::edgeTouches`), senza guardare punto per punto: una sequenza dentro un buco
 di una riga conta, diversamente dalla verifica bit per bit dell'originale in GTIA. Il Next lo
-verifica così: per riga le sequenze del bordo, per riga dell'oggetto le sue due estremità. Su
+verifica così: le due estremità di ogni riga dell'oggetto contro dove sono l'acqua e la riva della riga (4 o 8 numeri a riga). Su
 20 000 fotogrammi delle partite del bot (più di 100 contatti) il risultato non è mai stato diverso
 dalla verifica punto per punto.
 
@@ -354,9 +354,11 @@ riga disegnata col proprio.
 
 ### Quanto costa e a cosa serve
 
-La visualizzazione ora è tre cicli: i riquadri degli sprite contro le sequenze delle loro righe, le
-coppie di sprite dove i loro riquadri si incontrano, gli oggetti messi dai loro slot e verificati
-contro proiettile, colpo e aereo. Nessuna riga di scansione vuota viene percorsa. Sul Next lo
-stesso lavoro (`display_simple.asm`, `display_hits.asm` in river_raid_zx) richiede 45 000–62 000
-dei suoi 567 000 cicli per fotogramma a 28 MHz; i suoi CODE.md e NOTES.md hanno i numeri routine
-per routine.
+Il display ora è tre cicli: i riquadri degli sprite contro le rive delle loro righe (dove sono
+la riva e l'acqua), le coppie di sprite i cui riquadri si incontrano, gli oggetti messi dai
+loro slot e provati contro proiettile, colpo del carro e aereo. Nessuna riga di scansione
+vuota viene percorsa. Sul Next lo stesso lavoro (`display_simple.asm`, `display_hits.asm` in
+river_raid_zx) richiede circa 27 000 cicli dei suoi 567 000 a fotogramma a 28 MHz nel gioco
+normale, circa 39 000 a tutto gas dal ponte 80 con tutti gli slot occupati: i punti che
+confronta arrivano già scorsi da tabelle, e ogni riga del fiume è 4 o 8 numeri che scrive il
+suo generatore. Il suo CODE.md e NOTES.md hanno i numeri routine per routine.
