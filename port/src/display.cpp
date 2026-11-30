@@ -94,35 +94,40 @@ Mask spriteMask(const Span &sp) {
 	return m;
 }
 
-// A sprite's or an object's row against a line's shores: the row's first and last dots (its
-// span, on the line) against the colours wanted (bit 0 bank, 1 edge), no bit by bit (what lies
-// between them counts even when it falls into a hole of the row). The span touches the bank
-// when it overlaps a stretch of bank; the edge, which lies between the bank and the water,
-// when it is neither inside one stretch of water nor inside one stretch of bank. The colours
-// touched.
-uint8_t spanTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const Shores *shores, uint8_t wanted) {
-	if (!bits || !shores) return 0;
-	const Span sp = spriteSpan(bits, count, hpos, size);
-	const int a = std::max(sp.left, 0), b = std::min(sp.right, kClocks);
-	if (a >= b) return 0;
-	auto inside = [&](const Shores::Stretch *st, int n) {
-		for (int i = 0; i < n; i++)
-			if (st[i].a <= a && b <= st[i].b) return true;
-		return false;
-	};
-	auto overlaps = [&](const Shores::Stretch *st, int n) {
-		for (int i = 0; i < n; i++)
-			if (st[i].a < b && a < st[i].b) return true;
-		return false;
-	};
-	uint8_t hits = 0;
-	if ((wanted & 1) && overlaps(shores->bank, shores->banks)) hits |= 1;
-	if ((wanted & 2) && !inside(shores->water, shores->waters) && !inside(shores->bank, shores->banks)) hits |= 2;
-	return hits;
+// A line's numbers as the ZX ports keep them (8-bit colour clocks: 32 + the pixel): its
+// water's two gaps and the two gaps between its bank's stretches (from the start to the end;
+// {255, 255}: none; a flashing line, no bank: one gap over the whole line)
+struct Gap { uint8_t s = 255, e = 255; };
+struct LineGaps { Gap water[2], bank[2]; };
+LineGaps gapsOf(const Shores &sh) {
+	LineGaps g;
+	for (int i = 0; i < sh.waters; i++) g.water[i] = {uint8_t(sh.water[i].a + 32), uint8_t(sh.water[i].b + 32)};
+	if (sh.banks == 0) g.bank[0] = {32, uint8_t(32 + kClocks)};
+	for (int i = 0; i + 1 < sh.banks; i++) g.bank[i] = {uint8_t(sh.bank[i].b + 32), uint8_t(sh.bank[i + 1].a + 32)};
+	return g;
 }
-bool edgeTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const Shores *shores) {
-	return spanTouches(bits, count, hpos, size, shores, 2) != 0;
+
+// A sprite's or an object's row against a line's numbers, as the ZX ports' dh_pf and ln_edge:
+// the row's first dot's clock D and past its last E (X plus the dots', 8 bits, not cut to the
+// playfield), no bit by bit (what lies between them counts even when it falls into a hole of
+// the row). The edge: inside neither water gap, and over a bank gap; the bank: inside neither
+// bank gap; either (`under`): inside neither water gap.
+enum class Touch { edge, bank, under };
+bool rowTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const Shores *shores, Touch t) {
+	if (!bits || !shores) return false;
+	const int w = dotWidth(size);
+	const BitEnds &ends = kBitEnds;   // dot k of the row is bit count - 1 - k
+	const uint8_t d = uint8_t(hpos + (count - 1 - ends.high[bits]) * w), e = uint8_t(hpos + (count - ends.low[bits]) * w);
+	const LineGaps g = gapsOf(*shores);
+	auto inside = [&](const Gap &p) { return d >= p.s && p.e >= e; };
+	auto over = [&](const Gap &p) { return d < p.e && p.s < e; };
+	switch (t) {
+	case Touch::edge: return !inside(g.water[0]) && !inside(g.water[1]) && (over(g.bank[0]) || over(g.bank[1]));
+	case Touch::bank: return !inside(g.bank[0]) && !inside(g.bank[1]);
+	default: return !inside(g.water[0]) && !inside(g.water[1]);
+	}
 }
+
 // Two sprites' rows on a scanline: their spans, then bit by bit where they meet (on the line).
 bool spritesTouch(uint8_t bitsA, int countA, uint8_t hposA, uint8_t sizeA, uint8_t bitsB, int countB, uint8_t hposB, uint8_t sizeB) {
 	if (!bitsA || !bitsB) return false;
@@ -168,12 +173,12 @@ void Game::display() {
 	Rows missileBox, bulletBox;
 	if (objs.missile.y >= 0x1C) missileBox = box(objs.missile.y, objs.missile.y);
 	if (bullet_.shown()) bulletBox = box(bullet_.top(), bullet_.top() + 7);
-	auto pfAny = [&](int sprite, const Rows &b, uint8_t want) {
+	auto pfAny = [&](int sprite, const Rows &b, Touch t) {
 		for (int l = b.y0; l <= b.y1; l++) {
 			uint8_t bits, hpos, size;
 			int count;
 			spriteAt(sprite, l, bits, count, hpos, size);
-			if (spanTouches(bits, count, hpos, size, pfAt(l), want)) return true;
+			if (rowTouches(bits, count, hpos, size, pfAt(l), t)) return true;
 		}
 		return false;
 	};
@@ -212,10 +217,10 @@ void Game::display() {
 		}
 		return false;
 	};
-	if (pfAny(1, tankBox, 2)) hit_.tankAtEdge = 0;
-	if (pfAny(2, planeBox, 1)) hit_.planeHitBank = 0;
-	if (pfAny(4, missileBox, 3)) hit_.missileHitBank = 0;
-	if (pfAny(5, bulletBox, 3)) hit_.bulletHitBank = 0;
+	if (pfAny(1, tankBox, Touch::edge)) hit_.tankAtEdge = 0;
+	if (pfAny(2, planeBox, Touch::bank)) hit_.planeHitBank = 0;
+	if (pfAny(4, missileBox, Touch::under)) hit_.missileHitBank = 0;
+	if (pfAny(5, bulletBox, Touch::under)) hit_.bulletHitBank = 0;
 	if (pairAny(2, planeBox, planeX, 0, shellBox, shellX)) hit_.planeHitShell = 0;
 	if (pairAny(4, missileBox, missileX, 2, planeBox, planeX)) hit_.missileHitPlane = 0;
 
@@ -233,11 +238,11 @@ void Game::display() {
 		}
 		return false;
 	};
-	// (the edge: each row's first and last dots against the line's shores, edgeTouches)
+	// (the edge: each row's first and last dots against the line's numbers, rowTouches)
 	auto edgeOf = [&](const ObjectRows &o) {
 		if (!o.edge) return false;
 		for (int i = 0; i < o.count; i++)
-			if (edgeTouches(o.rows[size_t(i)], 8, o.x, o.size, pfAt(o.first + i))) return true;
+			if (rowTouches(o.rows[size_t(i)], 8, o.x, o.size, pfAt(o.first + i), Touch::edge)) return true;
 		return false;
 	};
 
