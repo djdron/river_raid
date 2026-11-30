@@ -35,10 +35,10 @@ port/tools/trace/compare.sh <rom> [build dir] [runs...]
 8. 槽位中的物体（`objects.h`、`objects.cpp`）：每种行为一个类（`Explosion`、`Jet`、`Helicopter`、`Balloon`、`Ship`、`Bridge`、`FuelDepot`）。槽位保存原版的字节；它的种类同时也是动画帧，被击中时会改变，所以 `objectKind(kind)` 每帧给出知道这个种类该做什么的那个类的对象：它的动画、它的移动（喷气机横穿屏幕；直升机、气球和船被唤醒后来回移动，到边缘掉头）、显示是否检查它碰到边缘。
 9. 玩家（`players.h`）：`PlayerData`（另一位玩家），桥数为 `Bcd<2>`、分数为 `Bcd<3>`，当前玩家用同样的类型，`HighScores`（表和它的校验字节）；面板（`panel.h`）：它的 60 个字符，带 `print`（BCD 数字）、`showLives`、`markPlayers`、`showGameNumber`。
 10. 声音（`sound.h`、`sound.cpp`）：`Sounds` 保存游戏请求的声音（开始提示音、事件声音及其时长、爆炸、射击、奖励、导弹、坠毁后下降的音高），它的 `drive()` 就是驱动（B2A5–B3D8），飞机、暂停、演示模式和炮弹通过 `SoundContext` 传给它；`PokeyRegs` 也搬到了那里。
-11. 屏幕上的河（`river.h`、`river.cpp`）：它的各行、去掉装饰的同样各行、它们的线段、最上一行在原版屏幕内存中的地址，以及用于小存档的生成器状态；`push()` 加入生成器的下一行，`rebuild()` 在加载状态时重新生成它们。
+11. 屏幕上的河（`river.h`、`river.cpp`）：它的各行、去掉装饰的同样各行、它们的线段、最上一行在原版屏幕内存中的地址，以及用于小存档的生成器状态；`push()` 加入生成器的下一行，`rebuild()` 在加载状态时重新生成它们。（从第 29 步起：一行就是它的岸，装饰是独立的对象，没有屏幕内存。）
 12. 没有 `GameState`：它的字段成了 `Game` 自己的成员（`eachState()` 为保存、加载和重置列出它们）。
 13. 河道与物体分开（`world.h`、`world.cpp`）：`RiverGen` 只生成河道（`RiverState`：河岸、岛、区段、LFSR）；槽位、坦克、它的炮弹和导弹属于 `Objects`，它在每行之后放置新物体（`afterLine`，$ABE1–$AE93），并告诉生成器正在出现的物体在哪里（`BankObstacle`），让河岸避开它。`World` 持有两者并逐行推进；它的 `State` 就是存档和河道各行状态所保存的内容。
-14. 从类导出 RAM（`ram_map.h`、`ram_map.cpp`）：每个类在自己的 `mapRam(RamMap &)` 中列出自己的字节及其地址（飞机、子弹、声音、碰撞、玩家、最高分、面板、滚动字幕、河道、槽位、坦克、它的炮弹和导弹、屏幕最上一行）；`World` 和 `Game` 把这些列表合在一起，`RamMap` 负责加载、写入和比较。算出来而不是保存的部分（player-missile 内存、按显示列表得到的屏幕各行）留在 `game_ram.cpp` 和 `River` 中。
+14. 从类导出 RAM（`ram_map.h`、`ram_map.cpp`）：每个类在自己的 `mapRam(RamMap &)` 中列出自己的字节及其地址（飞机、子弹、声音、碰撞、玩家、最高分、面板、滚动字幕、河道、槽位、坦克、它的炮弹和导弹、屏幕最上一行）；`World` 和 `Game` 把这些列表合在一起，`RamMap` 负责加载、写入和比较。算出来而不是保存的部分（player-missile 内存、按显示列表得到的屏幕各行）留在 `game_ram.cpp` 和 `River` 中。从第 29 步起不再导出屏幕的最上一行：`topLineMatchesRam` 把它画出来与原版的比较。
 15. 文档：各 README 的文件表及其关于代码、生成器和验证的部分，HANDOFF（分支）、NOTES（存档）、HOW_IT_WORKS（碰撞），所有语言；源代码中仍提到 DLI 或说河道保存物体的注释。
 16. 收尾：全部 17 段录制相同（700 000 帧），在启用 AddressSanitizer、UndefinedBehaviorSanitizer 和标准库断言的构建上也一样，没有任何报告；本文档的所有语言版本。
 17. 按主题把 `game.cpp` 拆成多个文件，类本身不动：`game.cpp`（按原版顺序的一帧）、`game_plane.cpp`（飞机、爆炸、得分）、`game_players.cpp`（游戏与玩家、面板）、`game_reset.cpp`（开机、演示模式、新游戏、重置、下一架飞机）、`game_state.cpp`（存档）；它们共用的内容在 `game_internal.h`。
@@ -53,6 +53,7 @@ port/tools/trace/compare.sh <rom> [build dir] [runs...]
 26. POKEY 的声音按脉冲推进（`pokey_sound.cpp`）：两个脉冲之间，64 kHz 的节拍只让各通道的计数递减，电平不变，所以 `run` 直接跳到下一个脉冲，`count` 一次加上一段同一电平的周期，而不是逐周期累加（ZX Spectrum Next 移植也是这样按脉冲跳）。在 2.07 亿个样本上与以前完全相同（游戏的寄存器以及在不常见采样率下的随机写入，NTSC 和 PAL）；每帧约 30 µs，以前是 85–95 µs，曾是一帧工作中最大的部分。
 27. 碰撞的水平包围盒：每个精灵和每个物体覆盖其所有行的包围盒（`XBox`，从最左到最右的亮点的时钟）每帧只建一次，包围盒不相交的两者不再逐行检查（垂直包围盒原来就有）。一行的第一个和最后一个点改为查字节最高和最低置位的表，而不是循环；河道一行的线段在整个字节都是该线段颜色的地方每次处理 4 个像素，一行与线段比较时越过其右端就停止。全部 17 段录制相同；`display_bench`（1 000 000 帧）用时 1.84–1.88 s，以前为 2.5–2.7 s。水平包围盒由各行的位按 OR 合并后求得（所有行位置和宽度相同），每行一次 OR，而不是每行求一次端点：第一版的开销比节省还多（0.394 G 条指令，完全不用包围盒是 0.380 G），现在是 0.356 G；1.64–1.69 s。
 28. 河岸直接来自生成器：一行就是它的河岸和水在哪里（`Shores`：最多 3 段河岸、2 段水），由 `drawLine` 根据它的岸边片段记下（左侧片段：河岸到它的 x，水从 x + 4 起；右侧片段相反；闪烁的行和小岛没有河岸）。不再把每行去掉装饰重画一遍、再逐像素切成单色色段（`bankLines`、`Runs`、`makeRuns` 已删除）。`spanTouches`：行的跨度与一段河岸重叠时碰到河岸；既不在一段水内、也不在一段河岸内时碰到岸边。ZX 移植也这样做（river_raid_zx：每行 4 个数字，有岛时 8 个；在 27 000 行上与色段相同）。全部 17 段录制相同；`display_bench` 速度差不多（1.5–1.7 秒）。
+29. 没有屏幕内存，装饰作为对象（`river_gen.h`、`river.h`）：`drawLine` 不再写原版的 48 个字节；一行就是它的岸以及其上是哪个装饰的哪一行（`Line`：`Shores`、`Decoration`、`row`），河把每个装饰作为独立的对象保存（`River::decorations`：它的字节、宽度、行数、位图以及它第一行所在的行，由该行在位图中的位置推出，所以从存档重新生成的、或从原版 RAM 载入的河，都已带有开了头的装饰）。`lineBytes()` 按原版屏幕内存中的样子画出一行：装饰的那一行盖在岸上；显示和工具都由它来画。`River::top` 和 `screenTop` 去掉了，`Game::afterLine` 是 `std::function<void()>`。从原版的 RAM 只载入状态（`loadFromRam`：各行由生成器得出）；`diffWithRam` 只把画出来的最上一行与原版 $3F04 处的比较（`topLineMatchesRam`）：它不同，就是状态不同。`Game::drawn()`（每个物体画出的各行）公开给 ZX 移植的检查用。300 000 行上字节相同，全部 17 次运行相同，`game_check` 不变。ZX 移植也是这样做的（river_raid_zx：没有屏幕内存，一行按它的数字画出，装饰是精灵）。
 
 ## 接下来
 

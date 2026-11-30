@@ -90,9 +90,10 @@ código que sustituyen.
     modo de demostración y el proyectil se le dan mediante un `SoundContext`; `PokeyRegs` también
     se mudó allí.
 11. El río en la pantalla (`river.h`, `river.cpp`): sus líneas, las mismas sin decoración, sus
-    tramos, la dirección de la línea superior en la memoria de pantalla del original y los estados
-    del generador para partidas guardadas pequeñas; `push()` añade la siguiente línea del
-    generador, `rebuild()` las rehace al cargar un estado.
+    tramos, la dirección de la línea superior en la memoria de pantalla del original y los
+    estados del generador para partidas guardadas pequeñas; `push()` añade la siguiente línea
+    del generador, `rebuild()` las rehace al cargar un estado. (Desde el paso 29: una línea es
+    sus orillas, los adornos son objetos propios y no hay memoria de pantalla.)
 12. Sin `GameState`: sus campos son los miembros del propio `Game` (`eachState()` los enumera para
     guardar, cargar y reiniciar).
 13. El río aparte de los objetos (`world.h`, `world.cpp`): `RiverGen` hace solo el río
@@ -105,9 +106,11 @@ código que sustituyen.
     bytes con sus direcciones en su `mapRam(RamMap &)` (el avión, la bala, los sonidos, las
     colisiones, los jugadores, los récords, el panel, la línea de desplazamiento, el río, los
     huecos, el tanque, su proyectil y el misil, la línea superior de la pantalla); `World` y
-    `Game` juntan las listas, y `RamMap` las carga, las escribe y las compara. Lo que se calcula en
-    vez de guardarse (la memoria de player-missile, las líneas de pantalla según la lista de
-    visualización) se queda en `game_ram.cpp` y `River`.
+    `Game` juntan las listas, y `RamMap` las carga, las escribe y las compara. Lo que se
+    calcula en vez de guardarse (la memoria de player-missile, las líneas de pantalla según la
+    lista de visualización) se queda en `game_ram.cpp` y `River`. Desde el paso 29 la línea de
+    arriba de la pantalla no se exporta: `topLineMatchesRam` la compara, dibujada, con la del
+    original.
 15. Los documentos: las tablas de archivos de los README y sus partes de código, generador y
     verificación, HANDOFF (la rama), NOTES (partidas guardadas), HOW_IT_WORKS (las colisiones), en
     todos los idiomas; los comentarios del código fuente que aún hablaban del DLI o de que el río
@@ -212,6 +215,22 @@ código que sustituyen.
     agua ni dentro de uno de orilla. Los ports a ZX hacen lo mismo (river_raid_zx: 4 números
     por línea, 8 con una isla; en 27 000 líneas lo mismo que los tramos). Los 17 recorridos
     iguales; `display_bench` más o menos igual de rápido (1,5-1,7 s).
+29. Sin memoria de pantalla, los adornos como objetos (`river_gen.h`, `river.h`): `drawLine` ya
+    no escribe los 48 bytes del original; una línea es sus orillas y qué fila de qué adorno
+    está en ella (`Line`: `Shores`, `Decoration`, `row`), y el río guarda cada adorno como un
+    objeto propio (`River::decorations`: su byte, ancho, filas, mapa de bits y la línea en la
+    que está su primera fila, sacados del puesto de la fila en el mapa de bits, así que un río
+    rehecho desde una partida guardada, o cargado desde la RAM del original, tiene los adornos
+    ya empezados). `lineBytes()` dibuja una línea como la tiene la memoria de pantalla del
+    original, la fila del adorno sobre sus orillas; la visualización y las herramientas dibujan
+    desde ahí. `River::top` y `screenTop` ya no están, y `Game::afterLine` es una
+    `std::function<void()>`. De la RAM del original solo se carga el estado (`loadFromRam`: las
+    líneas salen del generador); `diffWithRam` compara solo la línea de arriba, dibujada, con
+    la del original en $3F04 (`topLineMatchesRam`): si difiere, difiere el estado.
+    `Game::drawn()` (las filas de cada objeto tal como se dibujan) es público para las
+    verificaciones de los ports de ZX. Los mismos bytes en 300 000 líneas, las 17 pasadas
+    iguales, `game_check` sin cambios. Los ports de ZX hacen lo mismo (river_raid_zx: sin
+    memoria de pantalla, una línea dibujada a partir de sus números, los adornos como sprites).
 
 ## Lo siguiente
 

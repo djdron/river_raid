@@ -109,7 +109,7 @@ Quale oggetto si sveglia quando lo decide il registro RANDOM di POKEY, un contat
 | `src/objects.h/.cpp` | gli oggetti: `Objects` tiene gli 11 slot, il carro armato, il suo proiettile e il missile dell'elicottero e piazza nuovi oggetti man mano che arriva il fiume (`afterLine`); una classe per ogni tipo di comportamento (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) li anima e li muove |
 | `src/tank.h/.cpp` | il carro armato sulla strada della riva, il suo proiettile e il missile dell'elicottero, con i loro movimenti |
 | `src/world.h/.cpp` | `World`: il fiume e gli oggetti insieme, una riga alla volta; `World::State` è ciò che ne tengono i salvataggi |
-| `src/river.h/.cpp` | il fiume sullo schermo: le sue righe, le rive di ogni riga (dove sono la sua riva e la sua acqua, registrate dal generatore: le collisioni guardano quelle), l'indirizzo della riga in cima nella memoria video dell'originale |
+| `src/river.h/.cpp` | il fiume sullo schermo: le sue righe, le rive di ogni riga (dove sono la sua riva e la sua acqua, registrate dal generatore: le collisioni guardano quelle), le decorazioni sulle sue rive, ciascuna un oggetto a sé (`Decoration`: dove, quale bitmap, da quale riga); `lineBytes()` disegna una riga come la tiene la memoria video dell'originale; `topLineMatchesRam` confronta la riga in cima con quella dell'originale |
 | `src/river_draw.h/.cpp` | disegno di una riga come sullo schermo: tonalità della riva, strade ai ponti, sprite degli oggetti (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | l'aereo (guida, velocità, carburante, stato) e il suo proiettile |
 | `src/match.h/.cpp` | la partita: numero del gioco, di chi è il turno, punti, ponti e vite di entrambi i giocatori, i record; i punti e gli aerei bonus; come appaiono nel pannello |
@@ -169,7 +169,7 @@ Ogni chiamata a `World::nextLine()` produce una nuova riga in cima allo schermo:
 2. `changeIsland`: l'isola e la larghezza dell'acqua si muovono gradualmente verso l'obiettivo;
 3. `moveBank`: il cammino casuale della riva, con inversione ai limiti e davanti al nuovo oggetto (`bankWouldHitObject`);
 4. `startDecoration`: una casa o una montagna sulla riva;
-5. `drawLine`: i 48 byte della riga (riempimenti, pezzi di bordo dalla tabella a `$B800`, una riga di decorazione);
+5. `drawLine`: le rive della riga (dai suoi riempimenti e dai pezzi di bordo dalla tabella a `$B800`) e quale riga di quale decorazione ci sta sopra; il fiume fa di ogni decorazione un oggetto (`River::decorations`), e `lineBytes()` ne mette insieme i 48 byte di una riga;
 6. poi gli oggetti (`Objects::afterLine`): gli slot scendono di una riga e ogni 16 righe viene piazzato un nuovo oggetto (`chooseEnemy`, `positionObject`, `placeTank`). Il generatore degli oggetti sa solo dove si trova il più nuovo (`BankObstacle`), che il passo 3 evita.
 
 La generazione non dipende né dal giocatore né da `RANDOM`. Lo si è verificato sull'esecuzione di riferimento: seed POKEY diversi, e un'esecuzione del bot rispetto a un volo senza input, danno lo stesso stato su ogni riga.

@@ -84,7 +84,8 @@ zastępują.
     czołgu są podawane przez `SoundContext`; `PokeyRegs` też się tam przeniósł.
 11. Rzeka na ekranie (`river.h`, `river.cpp`): jej linie, te same bez ozdób, ich odcinki, adres
     górnej linii w pamięci ekranu oryginału i stany generatora dla małych zapisów; `push()`
-    dodaje następną linię generatora, `rebuild()` tworzy je od nowa przy wczytaniu stanu.
+    dodaje następną linię generatora, `rebuild()` tworzy je od nowa przy wczytaniu stanu. (Od
+    kroku 29: linia to jej brzegi, ozdoby są osobnymi obiektami, a pamięci ekranu nie ma.)
 12. Bez `GameState`: jego pola stały się własnymi polami `Game` (`eachState()` wymienia je do
     zapisu, wczytania i resetu).
 13. Rzeka oddzielnie od obiektów (`world.h`, `world.cpp`): `RiverGen` tworzy tylko rzekę
@@ -98,7 +99,8 @@ zastępują.
     panel, przewijany napis, rzeka, sloty, czołg, jego pocisk i rakieta, górna linia ekranu);
     `World` i `Game` składają listy razem, a `RamMap` je wczytuje, zapisuje i porównuje. To, co
     jest wyliczane, a nie trzymane (pamięć sprite'ów, linie ekranu według listy wyświetlania),
-    zostało w `game_ram.cpp` i `River`.
+    zostało w `game_ram.cpp` i `River`. Od kroku 29 górna linia ekranu nie jest eksportowana:
+    `topLineMatchesRam` porównuje ją, narysowaną, z oryginałem.
 15. Dokumenty: tabele plików w README i ich części o kodzie, generatorze i weryfikacji, HANDOFF
     (gałąź), NOTES (zapisy stanu), HOW_IT_WORKS (kolizje), we wszystkich językach; komentarze w
     kodzie źródłowym, które jeszcze mówiły o DLI albo o tym, że obiekty trzyma rzeka.
@@ -196,6 +198,21 @@ zastępują.
     odcinku wody, ani w jednym odcinku brzegu. Porty ZX robią tak samo (river_raid_zx: 4 liczby
     na linię, 8 z wyspą; na 27 000 linii to samo co odcinki). Wszystkie 17 przebiegów takie
     same; `display_bench` mniej więcej tak samo szybki (1,5–1,7 s).
+29. Bez pamięci ekranu, ozdoby jako obiekty (`river_gen.h`, `river.h`): `drawLine` nie pisze
+    już 48 bajtów oryginału; linia to jej brzegi i to, który wiersz której ozdoby na niej leży
+    (`Line`: `Shores`, `Decoration`, `row`), a rzeka trzyma każdą ozdobę jako osobny obiekt
+    (`River::decorations`: jej bajt, szerokość, wiersze, bitmapa i linia, na której leży jej
+    pierwszy wiersz, wyliczane z miejsca wiersza w bitmapie, więc rzeka zbudowana od nowa z
+    zapisu albo wczytana z RAM oryginału ma już zaczęte ozdoby). `lineBytes()` rysuje linię
+    tak, jak ma ją pamięć ekranu oryginału, wiersz ozdoby na brzegach; z niej rysują
+    wyświetlanie i narzędzia. `River::top` i `screenTop` zniknęły, a `Game::afterLine` to
+    `std::function<void()>`. Z RAM oryginału wczytywany jest tylko stan (`loadFromRam`: linie
+    wynikają z generatora); `diffWithRam` porównuje tylko górną linię, narysowaną, z oryginałem
+    pod $3F04 (`topLineMatchesRam`): jeśli się różni, różni się stan. `Game::drawn()` (wiersze
+    każdego obiektu, tak jak narysowane) jest publiczne dla sprawdzeń portów ZX. Te same bajty
+    na 300 000 linii, wszystkie 17 przebiegów takie same, `game_check` bez zmian. Porty ZX
+    robią tak samo (river_raid_zx: bez pamięci ekranu, linia rysowana z jej liczb, ozdoby jako
+    sprite'y).
 
 ## Dalej
 

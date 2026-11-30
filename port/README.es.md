@@ -109,7 +109,7 @@ Qué objeto despierta y cuándo lo decide el registro RANDOM de POKEY, un contad
 | `src/objects.h/.cpp` | los objetos: `Objects` guarda los 11 huecos, el tanque, su proyectil y el misil del helicóptero, y coloca objetos nuevos a medida que llega el río (`afterLine`); una clase por cada tipo de comportamiento (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) los anima y los mueve |
 | `src/tank.h/.cpp` | el tanque de la carretera de la orilla, su proyectil y el misil del helicóptero, con sus movimientos |
 | `src/world.h/.cpp` | `World`: el río y los objetos juntos, línea a línea; `World::State` es lo que guardan de ellos las partidas guardadas |
-| `src/river.h/.cpp` | el río en la pantalla: sus líneas, las orillas de cada línea (dónde están su orilla y su agua, que anota el generador: las colisiones miran eso), la dirección de la línea de arriba en la memoria de pantalla del original |
+| `src/river.h/.cpp` | el río en la pantalla: sus líneas, las orillas de cada línea (dónde están su orilla y su agua, que anota el generador: las colisiones miran eso), los adornos de sus orillas, cada uno un objeto propio (`Decoration`: dónde, qué mapa de bits, desde qué línea); `lineBytes()` dibuja una línea como la tiene la memoria de pantalla del original; `topLineMatchesRam` compara la línea de arriba con la del original |
 | `src/river_draw.h/.cpp` | dibujar una línea como en la pantalla: tonos de la orilla, carreteras en los puentes, sprites de los objetos (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | el avión (dirección, velocidad, combustible, estado) y su bala |
 | `src/match.h/.cpp` | la partida: número de juego, de quién es el turno, puntos, puentes y vidas de ambos jugadores, los récords; los puntos y los aviones de premio; cómo se muestran en el panel |
@@ -169,7 +169,7 @@ Cada llamada a `World::nextLine()` produce una nueva línea superior de la panta
 2. `changeIsland`: la isla y el ancho del agua se mueven suavemente hacia el objetivo;
 3. `moveBank`: el paseo aleatorio de la orilla, que da la vuelta en sus límites y ante el objeto nuevo (`bankWouldHitObject`);
 4. `startDecoration`: una casa o una montaña en la orilla;
-5. `drawLine`: los 48 bytes de la línea (rellenos, piezas de borde de la tabla en `$B800`, una fila del adorno);
+5. `drawLine`: las orillas de la línea (de sus rellenos y piezas de borde de la tabla en `$B800`) y qué fila de qué adorno está en ella; el río hace de cada adorno un objeto (`River::decorations`), y `lineBytes()` junta con ello los 48 bytes de una línea;
 6. luego los objetos (`Objects::afterLine`): los huecos bajan una línea y cada 16 líneas se coloca un objeto nuevo (`chooseEnemy`, `positionObject`, `placeTank`). El generador solo sabe de los objetos dónde está el más nuevo (`BankObstacle`), que el paso 3 esquiva.
 
 La generación no depende ni del jugador ni de `RANDOM`. Se comprobó con la ejecución de referencia: distintas semillas de POKEY, y una ejecución del bot frente a un vuelo sin entrada, dan el mismo estado en cada línea.

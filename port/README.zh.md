@@ -109,7 +109,7 @@ river_view [rom] [选项]
 | `src/objects.h/.cpp` | 物体：`Objects` 保存 11 个槽位、坦克、它的炮弹和直升机的导弹，并随着河道的到来放置新物体（`afterLine`）；每种行为一个类（`Jet`、`Helicopter`、`Balloon`、`Ship`、`Bridge`、`FuelDepot`、`Explosion`），负责动画和移动 |
 | `src/tank.h/.cpp` | 岸边道路上的坦克、它的炮弹和直升机的导弹，以及它们的移动 |
 | `src/world.h/.cpp` | `World`：河道和物体一起逐行运行；`World::State` 是存档中保存的它们的状态 |
-| `src/river.h/.cpp` | 屏幕上的河：它的各行，每行的岸（河岸和水在哪里，由生成器记下：碰撞看的就是它），最上一行在原版屏幕内存中的地址 |
+| `src/river.h/.cpp` | 屏幕上的河：它的各行，每行的岸（河岸和水在哪里，由生成器记下：碰撞看的就是它），河岸上的装饰，每个都是独立的对象（`Decoration`：在哪里、哪个位图、从哪一行起）；`lineBytes()` 按原版屏幕内存中的样子画出一行；`topLineMatchesRam` 把最上一行与原版的比较 |
 | `src/river_draw.h/.cpp` | 像屏幕上那样绘制一行：河岸色调、桥边的公路、物体的精灵（`drawScreenLine`） |
 | `src/plane.h`、`src/bullet.h` | 飞机（转向、速度、燃料、状态）和它的子弹 |
 | `src/match.h/.cpp` | 一局游戏：游戏编号、轮到谁、两位玩家的分数、桥数和生命、最高分；加分和奖励飞机；它们在面板上的显示 |
@@ -169,7 +169,7 @@ port/tools/trace/compare.sh -quick rom/River_Raid.rom
 2. `changeIsland`：岛和水宽平滑地趋向目标；
 3. `moveBank`：河岸的随机游走，在界限处和新物体前掉头（`bankWouldHitObject`）；
 4. `startDecoration`：河岸上的房子或山；
-5. `drawLine`：一行的 48 个字节（填充、来自 `$B800` 表的岸边片段、装饰的一行）；
+5. `drawLine`：这一行的岸（根据它的填充和来自 `$B800` 表的岸边片段）以及其上是哪个装饰的哪一行；河把每个装饰做成对象（`River::decorations`），`lineBytes()` 由此拼出一行的 48 个字节；
 6. 然后是物体（`Objects::afterLine`）：槽位下移一行，每 16 行放置一个新物体（`chooseEnemy`、`positionObject`、`placeTank`）。生成器本身对物体只知道最新那个在哪里（`BankObstacle`），第 3 步会避开它。
 
 生成既不依赖玩家，也不依赖 `RANDOM`。这在参考运行上检查过：不同的 POKEY 种子，以及机器人运行与无输入飞行相比，每一行的状态都相同。

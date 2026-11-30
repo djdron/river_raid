@@ -109,7 +109,7 @@ river_view [rom] [オプション]
 | `src/objects.h/.cpp` | 物体：`Objects` は 11 のスロット、戦車、その砲弾、ヘリコプターのミサイルを持ち、川が来るにつれて新しい物体を置く（`afterLine`）。振る舞いの種類ごとのクラス（`Jet`、`Helicopter`、`Balloon`、`Ship`、`Bridge`、`FuelDepot`、`Explosion`）がアニメーションと移動を担う |
 | `src/tank.h/.cpp` | 岸の道路の戦車、その砲弾、ヘリコプターのミサイルと、それらの動き |
 | `src/world.h/.cpp` | `World`：川と物体をいっしょに 1 ラインずつ進める。`World::State` はセーブに残すその状態 |
-| `src/river.h/.cpp` | 画面上の川：そのライン、各ラインの岸（岸と水がどこにあるか。生成器が記録し、衝突はそれを見る）、オリジナルの画面メモリーでの最上ラインのアドレス |
+| `src/river.h/.cpp` | 画面上の川：そのライン、各ラインの岸（岸と水がどこにあるか。生成器が記録し、衝突はそれを見る）、岸の上の飾り、それぞれ独立したオブジェクト（`Decoration`：どこに、どのビットマップ、どのラインから）。`lineBytes()` がオリジナルの画面メモリーのとおりにラインを描く。`topLineMatchesRam` が最上ラインをオリジナルのものと比べる |
 | `src/river_draw.h/.cpp` | 画面と同じようにラインを描く：岸の色合い、橋の道路、物体のスプライト（`drawScreenLine`） |
 | `src/plane.h`、`src/bullet.h` | 飛行機（操縦、速度、燃料、状態）とその弾 |
 | `src/match.h/.cpp` | 対戦：ゲーム番号、誰の番か、両プレイヤーの得点・橋・残機、ハイスコア。得点の加算とボーナスの飛行機。パネルへの表示 |
@@ -169,7 +169,7 @@ port/tools/trace/compare.sh -quick rom/River_Raid.rom
 2. `changeIsland`：島と水の幅が目標へなめらかに近づく。
 3. `moveBank`：岸のランダムウォーク。範囲の端と新しい物体の手前で向きを変える（`bankWouldHitObject`）。
 4. `startDecoration`：岸の家や山。
-5. `drawLine`：ラインの 48 バイト（塗りつぶし、`$B800` のテーブルの縁の部品、飾りの 1 行）。
+5. `drawLine`：ラインの岸（塗りつぶしと `$B800` のテーブルの縁の部品から）と、どの飾りのどの行が乗っているか。川は各飾りをオブジェクトにし（`River::decorations`）、`lineBytes()` がそこからラインの 48 バイトを組み立てる。
 6. 続いて物体（`Objects::afterLine`）：スロットが 1 ライン下がり、16 ラインごとに新しい物体を置きます（`chooseEnemy`、`positionObject`、`placeTank`）。生成器自身が物体について知っているのは最新の物体の位置（`BankObstacle`）だけで、手順 3 はそれを避けます。
 
 生成はプレイヤーにも `RANDOM` にも依存しません。基準実行で確認しました。POKEY のシードを変えても、ボットの実行と入力なしの飛行を比べても、どのラインでも同じ状態になります。

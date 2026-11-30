@@ -84,7 +84,8 @@ replace.
 11. The river on the screen (`river.h`, `river.cpp`): its lines, the same without decoration,
     their runs, the top line's address in the original's screen memory and the generator's
     states for small saved states; `push()` adds the generator's next line, `rebuild()` makes
-    them again when a state is loaded.
+    them again when a state is loaded. (From step 29: a line is its shores, the decorations are
+    objects of their own, and there is no screen memory.)
 12. No `GameState`: its fields are the `Game`'s own members (`eachState()` lists them for saving,
     loading and the reset).
 13. The river apart from the objects (`world.h`, `world.cpp`): `RiverGen` makes only the river
@@ -93,13 +94,14 @@ replace.
     $AE93) and tells the generator where the object being drawn in is (`BankObstacle`), so the
     bank keeps clear of it. `World` holds both and runs them line by line; its `State` is what
     the saved states and the river's line states keep.
-14. The RAM export from the classes (`ram_map.h`, `ram_map.cpp`): each class lists its own bytes
-    with their addresses in its `mapRam(RamMap &)` (the plane, the bullet, the sounds, the
-    collisions, the players, the high scores, the panel, the scroller, the river, the slots, the
-    tank, its shell and the missile, the screen's top line); `World` and `Game` put the lists
-    together, and `RamMap` loads, writes and compares them. What is worked out rather than kept
-    (the player-missile memory, the screen lines from the display list) stays in
-    `game_ram.cpp` and `River`.
+14. The RAM export from the classes (`ram_map.h`, `ram_map.cpp`): each class lists its own
+    bytes with their addresses in its `mapRam(RamMap &)` (the plane, the bullet, the sounds,
+    the collisions, the players, the high scores, the panel, the scroller, the river, the
+    slots, the tank, its shell and the missile, the screen's top line); `World` and `Game` put
+    the lists together, and `RamMap` loads, writes and compares them. What is worked out rather
+    than kept (the player-missile memory, the screen lines from the display list) stays in
+    `game_ram.cpp` and `River`. From step 29 the screen's top line is not exported:
+    `topLineMatchesRam` compares it, drawn, with the original's.
 15. The documents: the READMEs' file tables and their Code, generator and verification parts,
     HANDOFF (the branch), NOTES (saved states), HOW_IT_WORKS (the collisions), in all languages;
     the source comments that still spoke of the DLI or of the river keeping the objects.
@@ -192,6 +194,21 @@ replace.
     edge when it is inside neither a stretch of water nor one of bank. The ZX ports do the same
     (river_raid_zx: 4 numbers a line, 8 with an island; over 27 000 lines the same as the runs).
     All 17 runs the same; `display_bench` about as fast (1.5-1.7 s).
+29. No screen memory, the decorations as objects (`river_gen.h`, `river.h`): `drawLine` no
+    longer writes the original's 48 bytes; a line is its shores and which decoration's row is
+    on it (`Line`: `Shores`, `Decoration`, `row`), and the river keeps each decoration as an
+    object of its own (`River::decorations`: its byte, width, rows, bitmap and the line its
+    first row is on, worked out from the row's place in the bitmap, so a river made again from
+    a saved state, or loaded from the original's RAM, has the decorations already begun).
+    `lineBytes()` draws a line as the original's screen memory has it, the decoration's row
+    over its shores; the display and the tools draw from it. `River::top` and `screenTop` are
+    gone, and `Game::afterLine` is a `std::function<void()>`. From the original's RAM only the state
+    is loaded (`loadFromRam`: the lines follow from the generator); `diffWithRam` compares only
+    the top line, drawn, with the original's at $3F04 (`topLineMatchesRam`): if it differs, the
+    state does. `Game::drawn()` (each object's rows as drawn) is public for the ZX ports'
+    checks. The same bytes on 300 000 lines, all 17 runs the same, `game_check` unchanged. The
+    ZX ports work the same way (river_raid_zx: no screen memory, a line drawn from its numbers,
+    the decorations as sprites).
 
 ## Next
 

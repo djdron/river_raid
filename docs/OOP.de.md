@@ -93,7 +93,9 @@ den sie ersetzen.
 11. Der Fluss auf dem Bildschirm (`river.h`, `river.cpp`): seine Zeilen, dieselben ohne
     Verzierung, ihre Abschnitte, die Adresse der obersten Zeile im Bildschirmspeicher des
     Originals und die Zustände des Generators für kleine Spielstände; `push()` fügt die nächste
-    Zeile des Generators hinzu, `rebuild()` erzeugt sie neu, wenn ein Zustand geladen wird.
+    Zeile des Generators hinzu, `rebuild()` erzeugt sie neu, wenn ein Zustand geladen wird. (Ab
+    Schritt 29: eine Zeile ist ihre Ufer, die Verzierungen sind eigene Objekte, und einen
+    Bildschirmspeicher gibt es nicht.)
 12. Kein `GameState`: Seine Felder sind die eigenen Member von `Game` (`eachState()` zählt sie
     zum Speichern, Laden und Zurücksetzen auf).
 13. Der Fluss getrennt von den Objekten (`world.h`, `world.cpp`): `RiverGen` erzeugt nur den
@@ -104,12 +106,14 @@ den sie ersetzen.
     Zeile laufen; sein `State` ist, was die Spielstände und die Zeilenzustände des Flusses
     behalten.
 14. Der RAM-Export aus den Klassen (`ram_map.h`, `ram_map.cpp`): Jede Klasse listet ihre Bytes
-    mit ihren Adressen in ihrem `mapRam(RamMap &)` auf (das Flugzeug, das Geschoss, die Töne, die
-    Kollisionen, die Spieler, die Highscores, die Statusleiste, die Laufschrift, der Fluss, die
-    Slots, der Panzer, seine Granate und die Rakete, die oberste Bildschirmzeile); `World` und
-    `Game` fügen die Listen zusammen, und `RamMap` lädt, schreibt und vergleicht sie. Was
+    mit ihren Adressen in ihrem `mapRam(RamMap &)` auf (das Flugzeug, das Geschoss, die Töne,
+    die Kollisionen, die Spieler, die Highscores, die Statusleiste, die Laufschrift, der Fluss,
+    die Slots, der Panzer, seine Granate und die Rakete, die oberste Bildschirmzeile); `World`
+    und `Game` fügen die Listen zusammen, und `RamMap` lädt, schreibt und vergleicht sie. Was
     berechnet statt gehalten wird (der Player-Missile-Speicher, die Bildschirmzeilen aus der
-    Display-List), bleibt in `game_ram.cpp` und `River`.
+    Display-List), bleibt in `game_ram.cpp` und `River`. Ab Schritt 29 wird die oberste Zeile
+    des Bildschirms nicht exportiert: `topLineMatchesRam` vergleicht sie, gezeichnet, mit der
+    des Originals.
 15. Die Dokumente: die Dateitabellen der READMEs und ihre Teile zu Code, Generator und
     Überprüfung, HANDOFF (der Branch), NOTES (Spielstände), HOW_IT_WORKS (die Kollisionen), in
     allen Sprachen; die Kommentare im Quelltext, die noch vom DLI sprachen oder davon, dass der
@@ -213,6 +217,23 @@ den sie ersetzen.
     einer Uferstrecke liegt. Die ZX-Ports machen es ebenso (river_raid_zx: 4 Zahlen pro Zeile,
     8 mit einer Insel; über 27 000 Zeilen dasselbe wie die Läufe). Alle 17 Läufe gleich;
     `display_bench` etwa so schnell (1,5-1,7 s).
+29. Kein Bildschirmspeicher, die Verzierungen als Objekte (`river_gen.h`, `river.h`):
+    `drawLine` schreibt die 48 Bytes des Originals nicht mehr; eine Zeile ist ihre Ufer und
+    welche Zeile welcher Verzierung auf ihr liegt (`Line`: `Shores`, `Decoration`, `row`), und
+    der Fluss hält jede Verzierung als eigenes Objekt (`River::decorations`: ihr Byte, ihre
+    Breite, Zeilen, Bitmap und die Zeile, auf der ihre erste Zeile liegt, aus dem Platz der
+    Zeile in der Bitmap ausgerechnet, so dass ein aus einem Spielstand neu gemachter oder aus
+    dem RAM des Originals geladener Fluss die schon begonnenen Verzierungen hat). `lineBytes()`
+    zeichnet eine Zeile, wie der Bildschirmspeicher des Originals sie hat, die Zeile der
+    Verzierung über ihren Ufern; das Display und die Werkzeuge zeichnen daraus. `River::top`
+    und `screenTop` sind weg, und `Game::afterLine` ist eine `std::function<void()>`. Aus dem RAM des
+    Originals wird nur der Zustand geladen (`loadFromRam`: die Zeilen folgen aus dem
+    Generator); `diffWithRam` vergleicht nur die oberste Zeile, gezeichnet, mit der des
+    Originals bei $3F04 (`topLineMatchesRam`): weicht sie ab, weicht der Zustand ab.
+    `Game::drawn()` (die Zeilen jedes Objekts, wie gezeichnet) ist für die Prüfungen der
+    ZX-Ports öffentlich. Dieselben Bytes auf 300 000 Zeilen, alle 17 Läufe gleich, `game_check`
+    unverändert. Die ZX-Ports machen es genauso (river_raid_zx: kein Bildschirmspeicher, eine
+    Zeile aus ihren Zahlen gezeichnet, die Verzierungen als Sprites).
 
 ## Als Nächstes
 

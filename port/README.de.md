@@ -109,7 +109,7 @@ Welches Objekt wann erwacht, entscheidet POKEYs RANDOM-Register, ein Hardwarezä
 | `src/objects.h/.cpp` | die Objekte: `Objects` hält die 11 Slots, den Panzer, seine Granate und die Rakete des Hubschraubers und setzt neue Objekte, während der Fluss kommt (`afterLine`); eine Klasse je Art von Verhalten (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) animiert und bewegt sie |
 | `src/tank.h/.cpp` | der Panzer auf der Uferstraße, seine Granate und die Rakete des Hubschraubers, mit ihren Bewegungen |
 | `src/world.h/.cpp` | `World`: Fluss und Objekte zusammen, Zeile für Zeile; `World::State` ist, was Spielstände von ihnen behalten |
-| `src/river.h/.cpp` | der Fluss auf dem Bildschirm: seine Zeilen, die Ufer jeder Zeile (wo ihr Ufer und ihr Wasser sind, vom Generator festgehalten: die Kollisionen sehen sie an), die Adresse der obersten Zeile im Bildschirmspeicher des Originals |
+| `src/river.h/.cpp` | der Fluss auf dem Bildschirm: seine Zeilen, die Ufer jeder Zeile (wo ihr Ufer und ihr Wasser sind, vom Generator festgehalten: die Kollisionen sehen sie an), die Verzierungen auf seinen Ufern, jede ein eigenes Objekt (`Decoration`: wo, welche Bitmap, ab welcher Zeile); `lineBytes()` zeichnet eine Zeile, wie der Bildschirmspeicher des Originals sie hat; `topLineMatchesRam` vergleicht die oberste Zeile mit der des Originals |
 | `src/river_draw.h/.cpp` | eine Zeile so zeichnen, wie sie auf dem Bildschirm aussieht: Ufertöne, Straßen an Brücken, Objekt-Sprites (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | das Flugzeug (Steuerung, Tempo, Treibstoff, Zustand) und sein Geschoss |
 | `src/match.h/.cpp` | die Partie: Spielnummer, wer dran ist, Punkte, Brücken und Leben beider Spieler, die Highscores; Punkte und Bonusflugzeuge; ihre Anzeige in der Statusleiste |
@@ -169,7 +169,7 @@ Jeder Aufruf von `World::nextLine()` erzeugt eine neue oberste Bildschirmzeile:
 2. `changeIsland`: Insel und Wasserbreite bewegen sich gleichmäßig zum Ziel;
 3. `moveBank`: der Zufallsweg des Ufers, Umkehr an den Grenzen und vor dem neuen Objekt (`bankWouldHitObject`);
 4. `startDecoration`: ein Haus oder Berg am Ufer;
-5. `drawLine`: die 48 Bytes der Zeile (Füllungen, Randstücke aus der Tabelle bei `$B800`, eine Zeile der Verzierung);
+5. `drawLine`: die Ufer der Zeile (aus ihren Füllungen und Randstücken aus der Tabelle bei `$B800`) und welche Zeile welcher Verzierung auf ihr liegt; der Fluss macht jede Verzierung zu einem Objekt (`River::decorations`), und `lineBytes()` setzt daraus die 48 Bytes einer Zeile zusammen;
 6. dann die Objekte (`Objects::afterLine`): Die Slots rücken eine Zeile nach unten, und alle 16 Zeilen wird ein neues Objekt gesetzt (`chooseEnemy`, `positionObject`, `placeTank`). Der Generator selbst kennt von den Objekten nur die Lage des neuesten (`BankObstacle`), dem Schritt 3 ausweicht.
 
 Die Erzeugung hängt weder vom Spieler noch von `RANDOM` ab. Das wurde am Referenzlauf geprüft: verschiedene POKEY-Seeds und ein Bot-Lauf gegenüber einem Flug ohne Eingabe ergeben in jeder Zeile denselben Zustand.

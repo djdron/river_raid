@@ -109,7 +109,7 @@ To, który obiekt kiedy się budzi, rozstrzyga rejestr RANDOM układu POKEY, spr
 | `src/objects.h/.cpp` | obiekty: `Objects` trzyma 11 slotów, czołg, jego pocisk i rakietę helikoptera i rozstawia nowe obiekty w miarę napływu rzeki (`afterLine`); klasa na każdy rodzaj zachowania (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) animuje je i porusza |
 | `src/tank.h/.cpp` | czołg na drodze przy brzegu, jego pocisk i rakieta helikoptera, z ich ruchem |
 | `src/world.h/.cpp` | `World`: rzeka i obiekty razem, linia po linii; `World::State` to to, co zachowują o nich zapisy stanu |
-| `src/river.h/.cpp` | rzeka na ekranie: jej linie, brzegi każdej linii (gdzie jest jej brzeg i woda, zapisywane przez generator: na nie patrzą kolizje), adres górnej linii w pamięci ekranu oryginału |
+| `src/river.h/.cpp` | rzeka na ekranie: jej linie, brzegi każdej linii (gdzie jest jej brzeg i woda, zapisywane przez generator: na nie patrzą kolizje), ozdoby na jej brzegach, każda osobnym obiektem (`Decoration`: gdzie, która bitmapa, od której linii); `lineBytes()` rysuje linię tak, jak ma ją pamięć ekranu oryginału; `topLineMatchesRam` porównuje górną linię z oryginałem |
 | `src/river_draw.h/.cpp` | rysowanie linii tak jak na ekranie: odcienie brzegu, drogi przy mostach, sprite'y obiektów (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | samolot (sterowanie, prędkość, paliwo, stan) i jego pocisk |
 | `src/match.h/.cpp` | partia: numer gry, czyja kolej, punkty, mosty i życia obu graczy, rekordy; naliczanie punktów i premiowe samoloty; ich wyświetlanie na panelu |
@@ -169,7 +169,7 @@ Każde wywołanie `World::nextLine()` tworzy nową górną linię ekranu:
 2. `changeIsland`: wyspa i szerokość wody płynnie zmierzają do celu;
 3. `moveBank`: losowe błądzenie brzegu, zawracanie na granicach i przed nowym obiektem (`bankWouldHitObject`);
 4. `startDecoration`: dom lub góra na brzegu;
-5. `drawLine`: 48 bajtów linii (wypełnienia, kawałki skraju z tablicy pod `$B800`, wiersz ozdoby);
+5. `drawLine`: brzegi linii (z jej wypełnień i kawałków skraju z tablicy pod `$B800`) i to, który wiersz której ozdoby na niej leży; rzeka robi z każdej ozdoby obiekt (`River::decorations`), a `lineBytes()` składa z nich 48 bajtów linii;
 6. potem obiekty (`Objects::afterLine`): sloty przesuwają się o linię w dół, a co 16 linii stawiany jest nowy obiekt (`chooseEnemy`, `positionObject`, `placeTank`). Sam generator wie o obiektach tylko, gdzie jest najnowszy z nich (`BankObstacle`), który omija krok 3.
 
 Generowanie nie zależy ani od gracza, ani od `RANDOM`. Sprawdzono to na przebiegu wzorcowym: różne ziarna POKEY, a także przebieg bota wobec lotu bez wejścia, dają ten sam stan w każdej linii.

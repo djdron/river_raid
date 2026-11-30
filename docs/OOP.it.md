@@ -89,10 +89,11 @@ sostituiscono.
     uno schianto) e il suo `drive()` è il driver (B2A5–B3D8), a cui l'aereo, la pausa, la
     modalità dimostrativa e il proiettile sono dati tramite un `SoundContext`; anche `PokeyRegs`
     si è spostato lì.
-11. Il fiume sullo schermo (`river.h`, `river.cpp`): le sue righe, le stesse senza decorazioni, i
-    loro tratti, l'indirizzo della riga in cima nella memoria dello schermo dell'originale e gli
-    stati del generatore per salvataggi piccoli; `push()` aggiunge la riga successiva del
-    generatore, `rebuild()` le rifà quando si carica uno stato.
+11. Il fiume sullo schermo (`river.h`, `river.cpp`): le sue righe, le stesse senza decorazioni,
+    i loro tratti, l'indirizzo della riga in cima nella memoria dello schermo dell'originale e
+    gli stati del generatore per salvataggi piccoli; `push()` aggiunge la riga successiva del
+    generatore, `rebuild()` le rifà quando si carica uno stato. (Dal passo 29: una riga è le
+    sue rive, le decorazioni sono oggetti a sé, e la memoria video non c'è.)
 12. Niente `GameState`: i suoi campi sono i membri di `Game` stesso (`eachState()` li elenca per
     salvare, caricare e azzerare).
 13. Il fiume separato dagli oggetti (`world.h`, `world.cpp`): `RiverGen` fa solo il fiume
@@ -102,12 +103,14 @@ sostituiscono.
     così la riva lo evita. `World` tiene entrambi e li fa avanzare riga per riga; il suo `State` è
     ciò che tengono i salvataggi e gli stati delle righe del fiume.
 14. L'esportazione della RAM dalle classi (`ram_map.h`, `ram_map.cpp`): ogni classe elenca i
-    propri byte con i loro indirizzi nel suo `mapRam(RamMap &)` (l'aereo, il proiettile, i suoni,
-    le collisioni, i giocatori, i record, il pannello, la scritta scorrevole, il fiume, gli slot,
-    il carro armato, il suo proiettile e il missile, la riga in cima allo schermo); `World` e
-    `Game` mettono insieme le liste, e `RamMap` le carica, le scrive e le confronta. Ciò che si
-    calcola invece di tenerlo (la memoria player-missile, le righe dello schermo dalla display
-    list) resta in `game_ram.cpp` e `River`.
+    propri byte con i loro indirizzi nel suo `mapRam(RamMap &)` (l'aereo, il proiettile, i
+    suoni, le collisioni, i giocatori, i record, il pannello, la scritta scorrevole, il fiume,
+    gli slot, il carro armato, il suo proiettile e il missile, la riga in cima allo schermo);
+    `World` e `Game` mettono insieme le liste, e `RamMap` le carica, le scrive e le confronta.
+    Ciò che si calcola invece di tenerlo (la memoria player-missile, le righe dello schermo
+    dalla display list) resta in `game_ram.cpp` e `River`. Dal passo 29 la riga in cima allo
+    schermo non è esportata: `topLineMatchesRam` la confronta, disegnata, con quella
+    dell'originale.
 15. I documenti: le tabelle dei file dei README e le loro parti su codice, generatore e verifica,
     HANDOFF (il branch), NOTES (i salvataggi), HOW_IT_WORKS (le collisioni), in tutte le lingue;
     i commenti nel sorgente che parlavano ancora del DLI o del fiume che tiene gli oggetti.
@@ -209,6 +212,22 @@ sostituiscono.
     dentro uno di riva. I port ZX fanno lo stesso (river_raid_zx: 4 numeri a riga, 8 con
     un'isola; su 27 000 righe lo stesso che con le sequenze). Tutte le 17 partite uguali;
     `display_bench` più o meno altrettanto veloce (1,5-1,7 s).
+29. Niente memoria video, le decorazioni come oggetti (`river_gen.h`, `river.h`): `drawLine`
+    non scrive più i 48 byte dell'originale; una riga è le sue rive e quale riga di quale
+    decorazione ci sta sopra (`Line`: `Shores`, `Decoration`, `row`), e il fiume tiene ogni
+    decorazione come un oggetto a sé (`River::decorations`: il suo byte, larghezza, righe,
+    bitmap e la riga su cui sta la sua prima riga, ricavati dal posto della riga nella bitmap,
+    così un fiume rifatto da un salvataggio, o caricato dalla RAM dell'originale, ha le
+    decorazioni già cominciate). `lineBytes()` disegna una riga come la tiene la memoria video
+    dell'originale, la riga della decorazione sopra le rive; il display e gli strumenti
+    disegnano da lì. `River::top` e `screenTop` non ci sono più, e `Game::afterLine` è una
+    `std::function<void()>`. Dalla RAM dell'originale si carica solo lo stato (`loadFromRam`:
+    le righe seguono dal generatore); `diffWithRam` confronta solo la riga in cima, disegnata,
+    con quella dell'originale a $3F04 (`topLineMatchesRam`): se differisce, differisce lo
+    stato. `Game::drawn()` (le righe di ogni oggetto come disegnate) è pubblico per le
+    verifiche dei port ZX. Gli stessi byte su 300 000 righe, tutte le 17 esecuzioni uguali,
+    `game_check` invariato. I port ZX fanno lo stesso (river_raid_zx: niente memoria video, una
+    riga disegnata dai suoi numeri, le decorazioni come sprite).
 
 ## Prossimi passi
 

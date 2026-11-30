@@ -109,7 +109,7 @@ Which object wakes up when is decided by POKEY's RANDOM register, a hardware cou
 | `src/objects.h/.cpp` | the objects: `Objects` keeps the 11 slots, the tank, its shell and the helicopter's missile, and places new objects as the river comes (`afterLine`); a class per kind of behaviour (`Jet`, `Helicopter`, `Balloon`, `Ship`, `Bridge`, `FuelDepot`, `Explosion`) animates and moves them |
 | `src/tank.h/.cpp` | the tank on the bank road, its shell and the helicopter's missile, with their moves |
 | `src/world.h/.cpp` | `World`: the river and the objects run together a line at a time; `World::State` is what saved states keep of them |
-| `src/river.h/.cpp` | the river on the screen: its lines, each line's shores (where its bank and water are, recorded by the generator: the collisions look at them), the top line's address in the original's screen memory |
+| `src/river.h/.cpp` | the river on the screen: its lines, each line's shores (where its bank and water are, recorded by the generator: the collisions look at them), the decorations on its banks, each an object of its own (`Decoration`: where, which bitmap, from which line); `lineBytes()` draws a line as the original's screen memory has it; `topLineMatchesRam` compares the top line with the original's |
 | `src/river_draw.h/.cpp` | drawing a line as on screen: bank shades, roads at bridges, object sprites (`drawScreenLine`) |
 | `src/plane.h`, `src/bullet.h` | the plane (steering, speed, fuel, its state) and its bullet |
 | `src/match.h/.cpp` | the match: the game number, whose turn it is, both players' score, bridges and lives, the high scores; points and bonus planes; how they show in the panel |
@@ -169,7 +169,7 @@ Each `World::nextLine()` call produces a new top line of the screen:
 2. `changeIsland`: the island and the water width move smoothly toward the target;
 3. `moveBank`: the bank's random walk, turning round at its limits and before the new object (`bankWouldHitObject`);
 4. `startDecoration`: a house or mountain on the bank;
-5. `drawLine`: the 48 bytes of the line (fills, edge pieces from the table at `$B800`, a decoration row);
+5. `drawLine`: the line's shores (from its fills and edge pieces from the table at `$B800`) and which decoration's row is on it; the river makes each decoration an object (`River::decorations`), and `lineBytes()` puts a line's 48 bytes together from them;
 6. then the objects (`Objects::afterLine`): the slots move down a line, and every 16 lines a new object is placed (`chooseEnemy`, `positionObject`, `placeTank`). The generator knows of the objects only where the newest one is (`BankObstacle`), which step 3 keeps clear of.
 
 Generation depends neither on the player nor on `RANDOM`. This was checked on the reference runner: different POKEY seeds, and a bot run vs. flying without input, give the same state on every line.
