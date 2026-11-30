@@ -39,7 +39,7 @@ void F(Snapshot)(Snapshot &out) {
 	std::memset(out.ram, 0, sizeof out.ram);
 	game->saveToRam(out.ram);
 	out.lines = int(game->river.lines.size());
-	for (int k = 0; k < out.lines && k < 256; k++) game->river.lines[size_t(k)].bytes(out.screen[k]);
+	for (int k = 0; k < out.lines && k < 256; k++) game->river.lineBytes(*rom, size_t(k), out.screen[k]);
 	game->drawRiver(out.picture);
 	for (int k = 0; k < 4; k++) { out.audf[k] = game->pokey.audf[k]; out.audc[k] = game->pokey.audc[k]; }
 	out.busy = game->busy();
@@ -48,9 +48,9 @@ void F(Snapshot)(Snapshot &out) {
 }
 
 void F(GenLine)(uint8_t line[48], uint8_t *ram) {
-	rr::Line made;
-	gen->nextLine(made);
-	made.bytes(line);
+	static rr::River river;   // (the lines with their decorations)
+	river.push(*gen);
+	river.lineBytes(*rom, 0, line);
 	std::memset(ram, 0, 0x4000);
 	gen->saveToRam(ram);
 }

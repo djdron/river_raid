@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "../src/river_draw.h"
+#include "../src/river.h"
 #include "../src/world.h"
 
 int main(int argc, char **argv) {
@@ -78,6 +79,7 @@ int main(int argc, char **argv) {
 	const int kFirstFrame = first;
 	rr::World gen(rom);
 	gen.startGame(game, pal);
+	rr::River river;   // (the lines with their decorations)
 	std::vector<std::vector<uint8_t>> lines;
 	std::vector<rr::World::State> states;
 	long lineCount = 0, compared = 0, exact = 0, tank = 0, firstBad = -1;
@@ -89,9 +91,8 @@ int main(int argc, char **argv) {
 		const long shown = lineCount - 2;
 		while (long(states.size()) <= shown) {
 			lines.emplace_back(rr::kLineBytes);
-			rr::Line made;
-			gen.nextLine(made);
-			made.bytes(lines.back().data());
+			river.push(gen);
+			river.lineBytes(rom, 0, lines.back().data());
 			states.push_back(gen.state());
 		}
 		rr::World::State s = states[shown];

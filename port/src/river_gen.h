@@ -4,8 +4,8 @@
 // cartridge). The generator depends only on its own state: not on the player, not on
 // POKEY RANDOM (checked against the original on 120 000 lines). Each call of nextLine()
 // produces one new line at the top of the screen:
-//   - its shores and its decoration's row, apart (Line; Line::bytes() puts them together as the
-//     original's 48 bytes of 2-bit-per-pixel bitmap, ANTIC mode E, 192 pixels),
+//   - its shores, and which decoration's row is on it (Line: the river keeps the decorations
+//     as objects; lineBytes() draws a line as the original's 48 bytes, ANTIC mode E, 192 pixels),
 //   - updated river geometry (bank, water, island),
 //   - where its objects go (Objects, objects.h, places them as the lines come: World, world.h).
 //
@@ -49,22 +49,27 @@ struct Shores {
 	int banks = 0, waters = 0;
 };
 
-// A row of a decoration (a house, a road; sub $B01A): its bytes (4 pixels each, 2-bit colour
-// indices) from byte `pos` of the line, over the bank. width 0: none on the line.
-struct DecoRow {
-	static constexpr int kMaxWidth = 10;
-	uint8_t pos = 0, width = 0;
-	uint8_t bytes[kMaxWidth] = {};
+// A decoration on a bank (a house, a road, mountains; $A96C, sub $B01A): a bitmap of `rows`
+// rows of `width` bytes (4 pixels each, 2-bit colour indices) at byte `pos` of the lines, over
+// the bank, its first row (at `bitmap` in the ROM) the lowest: the generator draws it a row a
+// line, upwards. `line`: the number of the line its first row is on (River's count).
+struct Decoration {
+	uint8_t pos = 0, width = 0, rows = 0;
+	uint16_t bitmap = 0;
+	long line = 0;
 };
 
-// A generated line: its shores and its decoration's row, apart. bytes() puts them together as
-// the original's screen memory has the line (48 bytes, 4 pixels each: 1 bank, 2 edge, 3
-// water; the decoration's bytes over them).
+// A generated line: its shores, and the decoration whose row is on it (width 0: none), with
+// `row`, which of its rows (the river keeps the decorations: River)
 struct Line {
 	Shores shores;
-	DecoRow deco;
-	void bytes(uint8_t out[kLineBytes]) const;
+	Decoration deco;
+	uint8_t row = 0;
 };
+
+// The original's screen memory's line: its shores' colours (1 bank, 2 edge, 3 water), row
+// `row` of a decoration (if `deco`) over them
+void lineBytes(const Rom &rom, const Shores &shores, const Decoration *deco, int row, uint8_t out[kLineBytes]);
 
 // The object still being drawn in at the top, which the bank keeps clear of (Objects::obstacle)
 struct BankObstacle {
@@ -145,7 +150,7 @@ public:
 	// sub $B194: remember the current river position as the restart point, next level.
 	void sectionCheckpoint();
 
-	// Generate one line: its shores and its decoration's row.
+	// Generate one line: its shores, and the decoration whose row is on it.
 	// `obstacle`: the object entering at the top, which the bank keeps clear of
 	void nextLine(Line &line, const BankObstacle &obstacle);
 

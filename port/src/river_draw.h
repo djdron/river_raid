@@ -1,6 +1,6 @@
 // Drawing a generated line the way the game shows it.
 //
-// A line from RiverGen::nextLine(), as bytes (Line::bytes), holds only 2-bit colour indices. The game turns them
+// A line as the original's screen memory has it (lineBytes, River::lineBytes) holds only 2-bit colour indices. The game turns them
 // into colours per scanline, in its display list interrupt (DLI, $B4xx) and vertical blank:
 //   - index 0 is the background (black), 2 is the bank edge ($20), 3 is the water ($84);
 //   - index 1 is the bank. Its shade depends on the section ($D2 or $D6, see bankColour());

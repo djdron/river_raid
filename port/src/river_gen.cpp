@@ -286,12 +286,13 @@ void RiverGen::startDecoration() {
 // with 2-byte edge pieces where they meet (from the table at $B800, chosen by the pixel within
 // the byte), plus a row of the decoration bitmap; here only where each part starts counts
 // (pos: bytes so far). Horizontal positions x are in pixels; 4 pixels per byte. The shores
-// come from the edge pieces: each is where the water meets land. The decoration's row is kept
-// apart (Line::deco).
+// come from the edge pieces: each is where the water meets land. The decoration is not drawn
+// into the line: the line tells which one and which of its rows (Line::deco, Line::row).
 void RiverGen::drawLine(Line &line) {
 	int pos = 0;                                        // $B4: bytes written so far
 	int shore[4], shoreCount = 0;                       // each edge piece's x (left to right)
-	line.deco = DecoRow();
+	line.deco = Decoration();
+	line.row = 0;
 	// count bytes of one value; nothing when count is 0 or above $80 (a negative count)
 	auto fill = [&](uint8_t count) {
 		if (count == 0 || count > 0x80) return;
@@ -303,10 +304,9 @@ void RiverGen::drawLine(Line &line) {
 		pos += 2;
 	};
 	auto decoRow = [&]() {                              // sub $B01A
-		DecoRow &d = line.deco;
-		d.pos = lo(pos);
-		d.width = s.decoWidth;
-		for (int i = 0; i < s.decoWidth && i < DecoRow::kMaxWidth; i++) d.bytes[i] = rom_.at(uint16_t(s.decoBitmap + i));
+		const uint16_t first = rom_.decoBitmap(s.decoWidth);   // its row: the bitmap's rows so far
+		line.deco = {lo(pos), s.decoWidth, s.decoRows, first, 0};
+		line.row = s.decoWidth ? lo((s.decoBitmap - first) / s.decoWidth) : 0;
 		s.decoBitmap = uint16_t(s.decoBitmap + s.decoWidth);
 		pos += s.decoWidth;
 	};
@@ -375,7 +375,7 @@ void RiverGen::drawLine(Line &line) {
 	}
 }
 
-void Line::bytes(uint8_t out[kLineBytes]) const {
+void lineBytes(const Rom &rom, const Shores &shores, const Decoration *deco, int row, uint8_t out[kLineBytes]) {
 	uint8_t dots[kLineBytes * 4];
 	std::memset(dots, 2, sizeof dots);                  // the edge, but where the bank and the water are
 	auto put = [&](const Shores::Stretch &st, uint8_t c) {
@@ -385,8 +385,9 @@ void Line::bytes(uint8_t out[kLineBytes]) const {
 	for (int i = 0; i < shores.waters; i++) put(shores.water[i], 3);
 	for (int i = 0; i < kLineBytes; i++)
 		out[i] = uint8_t(dots[4 * i] << 6 | dots[4 * i + 1] << 4 | dots[4 * i + 2] << 2 | dots[4 * i + 3]);
-	for (int i = 0; i < deco.width && i < DecoRow::kMaxWidth; i++)
-		if (deco.pos + i < kLineBytes) out[deco.pos + i] = deco.bytes[i];
+	if (!deco) return;
+	for (int i = 0; i < deco->width; i++)
+		if (deco->pos + i < kLineBytes) out[deco->pos + i] = rom.at(uint16_t(deco->bitmap + row * deco->width + i));
 }
 
 // Respawn (also used for the game start): sub $B0F1 resets the river and puts a bridge at

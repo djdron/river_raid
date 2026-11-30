@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../src/river_draw.h"
+#include "../src/river.h"
 #include "../src/world.h"
 
 namespace {
@@ -91,6 +92,7 @@ int main(int argc, char **argv) {
 		else if (!std::strcmp(argv[i], "-raw") && i + 1 < argc) rawPath = argv[++i];
 	}
 	rr::World gen(rom);
+	rr::River river;   // (the lines with their decorations)
 	gen.startGame(game, pal);
 	std::vector<uint8_t> all(size_t(lines) * rr::kLineBytes);
 	const int w = rr::kVisibleLast + 1 - rr::kVisibleFirst;
@@ -99,9 +101,8 @@ int main(int argc, char **argv) {
 	static const uint8_t flatColours[4] = {0x00, 0xD2, 0x20, 0x84};
 	for (int i = 0; i < lines; i++) {
 		uint8_t *src = &all[size_t(i) * rr::kLineBytes];
-		rr::Line made;
-		gen.nextLine(made);
-		made.bytes(src);
+		river.push(gen);
+		river.lineBytes(rom, 0, src);
 		uint8_t screen[rr::kRowWidth];
 		if (flat) {
 			for (int p = 0; p < rr::kRowWidth; p++) screen[p] = flatColours[(src[p >> 3] >> (6 - 2 * ((p >> 1) & 3))) & 3];

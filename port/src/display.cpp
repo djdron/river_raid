@@ -331,8 +331,8 @@ void Game::drawRiver(uint8_t out[240][kRowWidth]) const {
 		const uint8_t bank = console_.screenOn && size_t(k) < river_.lineBank.size() ? river_.lineBank[size_t(k)] : colourBank_;
 		const uint8_t colours[4] = {0x00, bank, colourEdge_, colourWater_};
 		if (size_t(k) < river_.lines.size()) {
-			uint8_t src[kLineBytes];                                // its shores, the decoration over them
-			river_.lines[size_t(k)].bytes(src);
+			uint8_t src[kLineBytes];                                // its shores, a decoration over them
+			river_.lineBytes(rom_, size_t(k), src);
 			for (int i = 0; i < kLineBytes; i++) {   // 4 pixels per byte, 2 columns per pixel
 				const uint8_t v = src[i];
 				uint8_t *d = row + 8 * i;

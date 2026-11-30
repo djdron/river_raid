@@ -67,7 +67,7 @@ std::vector<std::string> Game::diffWithRam(const uint8_t *orig) const {
 	const_cast<Game *>(this)->mapRam(m);   // (only read)
 	std::vector<std::string> diffs;
 	m.diff(ram, true, diffs);
-	if (!river_.topLineMatchesRam(ram)) diffs.push_back("screen top line");
+	if (!river_.topLineMatchesRam(rom_, ram)) diffs.push_back("screen top line");
 	return diffs;
 }
 

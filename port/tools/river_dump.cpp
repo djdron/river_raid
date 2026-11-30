@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "../src/river.h"
 #include "../src/world.h"
 
 int main(int argc, char **argv) {
@@ -25,14 +26,14 @@ int main(int argc, char **argv) {
 	FILE *f = std::fopen(argv[4], "w");
 	if (!f) { std::fprintf(stderr, "cannot write %s\n", argv[4]); return 1; }
 	rr::World gen(rom);
+	rr::River river;   // (the lines with their decorations)
 	if (argc > 6 && !std::strcmp(argv[5], "-seed")) gen.setRiver(uint32_t(std::strtoul(argv[6], nullptr, 0)), 0);
 	gen.startGame(game, false);
 	for (int i = 0; i < lines; i++) {
 		const uint8_t enteringLines = gen.objects.enteringLines;
-		rr::Line made;
-		gen.nextLine(made);
+		river.push(gen);
 		uint8_t line[rr::kLineBytes];
-		made.bytes(line);
+		river.lineBytes(rom, 0, line);
 		std::fprintf(f, "L %d %d %d %d ", gen.gen.s.level, gen.gen.s.sectionsLeft, gen.gen.s.blocksLeft, gen.gen.s.lineInBlock);
 		for (int p = 0; p < rr::kLineBytes * 4; p++) std::fputc('0' + ((line[p >> 2] >> (6 - 2 * (p & 3))) & 3), f);
 		std::fputc('\n', f);

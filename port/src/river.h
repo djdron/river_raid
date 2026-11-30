@@ -1,6 +1,7 @@
 // The river on the screen: its lines, newest first (the river area shows 0..159), each its
-// shores (where its bank and water are: the collisions look at them) and its decoration's row
-// apart (Line, river_gen.h); the display draws the shores, the decoration over them.
+// shores (where its bank and water are: the collisions look at them), and the decorations on
+// its banks, each an object of its own (where, which bitmap, from which line); the display
+// draws the shores, the decorations over them.
 // The river and its objects (World) make the lines; push() adds the next one at the top.
 #pragma once
 #include <array>
@@ -39,6 +40,10 @@ private:
 struct River {
 	static constexpr size_t kKept = 256;   // lines kept: the screen's 160 and more
 	Recent<Line, kKept> lines;       // newest first
+	// The decorations whose rows are on the lines kept, oldest first; `count`: the lines made
+	// since clear() (line k, 0 the newest, is number count - 1 - k: Decoration::line)
+	std::vector<Decoration> decorations;
+	long count = 0;
 	// The bank colour each line keeps on screen (lineBankColour(), as it enters): Game::display
 	// colours the bank by them
 	Recent<uint8_t, kKept> lineBank;
@@ -54,11 +59,13 @@ struct River {
 	void rebuild(World world, const World::State &oldest, int count);
 	// The shores of the river's row r (0: its top line), nullptr past the lines made
 	const Shores *shoresAt(int r) const { return r >= 0 && size_t(r) < lines.size() ? &lines[size_t(r)].shores : nullptr; }
+	// Line k as the original's screen memory has it: its shores, a decoration's row over them
+	void lineBytes(const Rom &rom, size_t k, uint8_t out[kLineBytes]) const;
 
 	// The top line against the original's: its screen memory's top line (at $3F04/$3F05, as
 	// its display list shows it). The rest of the river follows from the generator's state, which
 	// is compared on its own; false if they differ (true with no line yet)
-	bool topLineMatchesRam(const uint8_t *ram) const;
+	bool topLineMatchesRam(const Rom &rom, const uint8_t *ram) const;
 
 private:
 	void add(const World &world, const Line &line);
