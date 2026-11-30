@@ -181,10 +181,14 @@ public:
 	void stayAwake() { console_.idleTime = 0; }
 
 	// For the tools' ghost mode (game_trace, display_bench -ghost), from afterDisplay: the plane
-	// is not hit this frame and its tank stays full.
+	// is not hit this frame, its tank stays full, and it stays over the playfield (X 33-215:
+	// a pixel a frame at most, so the display sees its box inside clocks 32-223, as a plane
+	// that can crash; the ZX ports' test_ghost the same).
 	void ghost() {
 		hit_.planeHitBank = hit_.planeHitObject = hit_.planeHitShell = hit_.missileHitPlane = 0xFF;
 		plane_.fuel = 0xFF;
+		if (plane_.x < 33) plane_.x = 33;
+		if (plane_.x > 215) plane_.x = 215;
 	}
 
 	// The objects the display drew this frame (the checks: nxcheck): each one's first scanline,
