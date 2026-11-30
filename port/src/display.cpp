@@ -159,7 +159,12 @@ void Game::display() {
 	};
 	struct Rows { int y0 = 0, y1 = -1; };
 	auto box = [&](int y0, int y1) { Rows b; b.y0 = std::max(y0, kFirstLine); b.y1 = std::min(y1, kLines - 1); return b; };
-	const Rows shellBox = box(objs.shell.y, objs.shell.y + 15), tankBox = box(objs.tank.y, objs.tank.y + 10), planeBox = box(0xAA, 0xAA + 13);
+	// a sprite on the empty shape (no dots: the shell, tank or plane not there) has no rows, so
+	// none of its collisions is looked for (the ZX ports: no rows at once)
+	auto boxOf = [&](uint16_t shape, int y0, int y1) { return shape == rom_.emptyShape() ? Rows{} : box(y0, y1); };
+	const Rows shellBox = boxOf(rom_.shellShape(objs.shell.frame), objs.shell.y, objs.shell.y + 15),
+		tankBox = boxOf(rom_.tankShape(objs.tank.kind), objs.tank.y, objs.tank.y + 10),
+		planeBox = boxOf(rom_.planeShape(plane_.frame), 0xAA, 0xAA + 13);
 	Rows missileBox, bulletBox;
 	if (objs.missile.y >= 0x1C) missileBox = box(objs.missile.y, objs.missile.y);
 	if (bullet_.shown()) bulletBox = box(bullet_.top(), bullet_.top() + 7);
@@ -276,6 +281,7 @@ void Game::display() {
 	};
 	place(objects);
 	for (const ObjectRows &o : objects) {
+		if (o.slot < kSlots && objs.slot[size_t(o.slot)].kind <= 1) continue;   // empty (kinds 0, 1: the empty shape): no collisions
 		const uint8_t n = uint8_t(o.slot);
 		if (touches(5, bulletBox, bulletX, o)) hit_.bulletHitObject = n;
 		if (!o.bridge && touches(0, shellBox, shellX, o)) hit_.shellHitObject = n;

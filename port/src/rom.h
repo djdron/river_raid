@@ -86,6 +86,7 @@ public:
 	// The shell's rise per frame of its flight.
 	uint8_t shellRise(int t) const { return at(uint16_t(0xB4AF + t)); }
 	// Player-missile shapes: addresses of the shapes of the tank, the shell and the plane.
+	uint16_t emptyShape() const { return 0xB900; }   // (ROM_SHAPES: no dots)
 	uint16_t tankShape(int kind) const { return word(uint16_t(0xB4D1 + ((2 * kind) & 0xFF))); }
 	uint16_t shellShape(int frame) const { return word(uint16_t(0xBAB7 + ((2 * frame) & 0xFF))); }
 	uint16_t planeShape(int frame) const { return word(uint16_t(0xBACD + ((2 * frame) & 0xFF))); }
