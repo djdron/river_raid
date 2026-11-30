@@ -35,7 +35,7 @@ runs out of fuel, so lives, respawns and game overs are in the runs.
 `port/tools/trace/runs.txt` lists 17 runs, 700 000 frames: the attract mode, games 1-8 on NTSC
 and PAL, two players, `-wild` (steering at random, over the banks too), long `-ghost` runs from
 bridges 60 and 100. `golden.txt` holds the hash of each run's lines as `dli_removed` plays them,
-made at the commit on `REFERENCE`'s first line with those on its next lines picked onto it (the bank's colour by line, `f9b51e5`).
+made at the commit on `REFERENCE` (`73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -209,6 +209,17 @@ replace.
     checks. The same bytes on 300 000 lines, all 17 runs the same, `game_check` unchanged. The
     ZX ports work the same way (river_raid_zx: no screen memory, a line drawn from its numbers,
     the decorations as sprites).
+30. The display as the ZX ports do it (`display.cpp`): a sprite on the empty shape
+    (`Rom::emptyShape`, $B900: no shell, tank or plane) has no rows, and an empty object (kinds
+    0 and 1) no collisions, so neither touches anything. A row against its river line is
+    `rowTouches`, the test of the ZX ports' `dh_pf` and `ln_edge`: its first and last dots'
+    clocks (8 bits, not cut to the playfield) against the line's gaps (`gapsOf`: the water's two
+    and the bank's two, + 32): the edge when inside neither water gap and over a bank gap, the
+    bank when inside neither bank gap, either (`Touch::under`) when inside neither water gap.
+    Two sprites' rows meet anywhere: nothing is cut to the playfield (clocks 32–223) any more.
+    Only the ghost's plane could leave it; `Game::ghost` now holds it over it (X 33–215). All 17
+    runs and `game_check` the same but `ghost_wild_b60` (there the plane flew past the
+    playfield); `REFERENCE` is now that commit alone.
 
 ## Next
 

@@ -35,7 +35,7 @@ końce gry są w przebiegach.
 `port/tools/trace/runs.txt` wymienia 17 przebiegów, 700 000 klatek: tryb demonstracyjny, gry 1–8
 na NTSC i PAL, dwóch graczy, `-wild` (sterowanie losowe, także nad brzegami), długie przebiegi
 `-ghost` od mostów 60 i 100. `golden.txt` zawiera skrót linii każdego przebiegu tak, jak gra je
-`dli_removed`, zrobiony przy commicie z pierwszej linii `REFERENCE` z commitami z kolejnych linii na wierzchu (kolor brzegu według linii, `f9b51e5`).
+`dli_removed`, zrobiony przy commicie z `REFERENCE` (`73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -213,6 +213,17 @@ zastępują.
     na 300 000 linii, wszystkie 17 przebiegów takie same, `game_check` bez zmian. Porty ZX
     robią tak samo (river_raid_zx: bez pamięci ekranu, linia rysowana z jej liczb, ozdoby jako
     sprite'y).
+30. Wyświetlanie jak w portach ZX (`display.cpp`): sprite na pustym kształcie
+    (`Rom::emptyShape`, $B900: brak pocisku, czołgu lub samolotu) nie ma wierszy, a pusty obiekt
+    (rodzaje 0 i 1) kolizji, więc żaden niczego nie dotyka. Wiersz przeciw swojej linii rzeki to
+    `rowTouches`, test `dh_pf` i `ln_edge` portów ZX: takty jego pierwszego i ostatniego punktu
+    (8 bitów, bez przycinania do playfieldu) przeciw przerwom linii (`gapsOf`: dwie wody i dwie
+    brzegu, + 32): krawędź, gdy nie w żadnej przerwie wody i nad przerwą brzegu, brzeg, gdy nie
+    w żadnej przerwie brzegu, którekolwiek (`Touch::under`), gdy nie w żadnej przerwie wody.
+    Wiersze dwóch sprite'ów spotykają się wszędzie: nic nie jest już przycinane do playfieldu
+    (takty 32–223). Opuścić go mógł tylko samolot-duch; `Game::ghost` trzyma go teraz nad nim (X
+    33–215). Wszystkie 17 przebiegów i `game_check` bez zmian poza `ghost_wild_b60` (tam samolot
+    wylatywał poza playfield); `REFERENCE` to teraz sam ten commit.
 
 ## Dalej
 

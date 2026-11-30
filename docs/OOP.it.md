@@ -38,7 +38,7 @@ partita sono nelle partite.
 `port/tools/trace/runs.txt` elenca 17 partite, 700 000 fotogrammi: la modalità dimostrativa, i
 giochi 1–8 su NTSC e PAL, due giocatori, `-wild` (guida a caso, anche sopra le rive), lunghe
 partite `-ghost` dai ponti 60 e 100. `golden.txt` contiene l'hash delle righe di ogni partita come
-le gioca `dli_removed`, fatto al commit della prima riga di `REFERENCE` con sopra quelli delle righe seguenti (il colore della riva per riga, `f9b51e5`).
+le gioca `dli_removed`, fatto al commit di `REFERENCE` (`73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -228,6 +228,18 @@ sostituiscono.
     verifiche dei port ZX. Gli stessi byte su 300 000 righe, tutte le 17 esecuzioni uguali,
     `game_check` invariato. I port ZX fanno lo stesso (river_raid_zx: niente memoria video, una
     riga disegnata dai suoi numeri, le decorazioni come sprite).
+30. La visualizzazione come nei port ZX (`display.cpp`): uno sprite sulla forma vuota
+    (`Rom::emptyShape`, $B900: niente proiettile, carro o aereo) non ha righe, e un oggetto
+    vuoto (tipi 0 e 1) non ha collisioni, così nessuno dei due tocca niente. Una riga contro la
+    sua riga del fiume è `rowTouches`, il test di `dh_pf` e `ln_edge` dei port ZX: i cicli del
+    suo primo e ultimo punto (8 bit, non tagliati al playfield) contro i varchi della riga
+    (`gapsOf`: i due dell'acqua e i due della riva, + 32): il bordo se non è dentro nessun varco
+    dell'acqua e sta sopra un varco della riva, la riva se non è dentro nessun varco della riva,
+    l'uno o l'altra (`Touch::under`) se non è dentro nessun varco dell'acqua. Le righe di due
+    sprite si incontrano ovunque: niente viene più tagliato al playfield (cicli 32–223). Solo
+    l'aereo fantasma poteva uscirne; ora `Game::ghost` lo tiene sopra (X 33–215). Tutte le 17
+    partite e `game_check` uguali tranne `ghost_wild_b60` (lì l'aereo volava oltre il
+    playfield); `REFERENCE` è ora quel solo commit.
 
 ## Prossimi passi
 

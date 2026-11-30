@@ -38,7 +38,7 @@ Wiedereinstiege und Spielenden in den Läufen vorkommen.
 `port/tools/trace/runs.txt` listet 17 Läufe auf, 700 000 Bilder: den Demo-Modus, die Spiele 1–8
 auf NTSC und PAL, zwei Spieler, `-wild` (zufällig gesteuert, auch über die Ufer), lange
 `-ghost`-Läufe ab den Brücken 60 und 100. `golden.txt` enthält den Hash der Zeilen jedes Laufs,
-wie `dli_removed` ihn spielt, erstellt beim Commit in der ersten Zeile von `REFERENCE`, mit den Commits der folgenden Zeilen darauf (die Uferfarbe je Zeile, `f9b51e5`).
+wie `dli_removed` ihn spielt, erstellt beim Commit aus `REFERENCE` (`73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -234,6 +234,18 @@ den sie ersetzen.
     ZX-Ports öffentlich. Dieselben Bytes auf 300 000 Zeilen, alle 17 Läufe gleich, `game_check`
     unverändert. Die ZX-Ports machen es genauso (river_raid_zx: kein Bildschirmspeicher, eine
     Zeile aus ihren Zahlen gezeichnet, die Verzierungen als Sprites).
+30. Die Anzeige wie bei den ZX-Ports (`display.cpp`): ein Sprite auf der leeren Form
+    (`Rom::emptyShape`, $B900: keine Granate, kein Panzer, kein Flugzeug) hat keine Zeilen, ein
+    leeres Objekt (Arten 0 und 1) keine Kollisionen, also berührt keins von beiden etwas. Eine
+    Zeile gegen ihre Flusszeile ist `rowTouches`, der Test von `dh_pf` und `ln_edge` der
+    ZX-Ports: die Takte ihres ersten und letzten Punkts (8 Bit, nicht aufs Playfield
+    beschnitten) gegen die Lücken der Zeile (`gapsOf`: die zwei des Wassers und die zwei des
+    Ufers, + 32): die Kante, wenn in keiner Wasserlücke und über einer Uferlücke, das Ufer, wenn
+    in keiner Uferlücke, beides (`Touch::under`), wenn in keiner Wasserlücke. Die Zeilen zweier
+    Sprites treffen sich überall: nichts wird mehr aufs Playfield (Takte 32–223) beschnitten.
+    Nur das Flugzeug im Geistmodus konnte es verlassen; `Game::ghost` hält es jetzt darüber (X
+    33–215). Alle 17 Läufe und `game_check` gleich, außer `ghost_wild_b60` (dort flog das
+    Flugzeug über das Playfield hinaus); `REFERENCE` ist jetzt dieser Commit allein.
 
 ## Als Nächstes
 

@@ -39,7 +39,7 @@ están en los recorridos.
 `port/tools/trace/runs.txt` enumera 17 recorridos, 700 000 fotogramas: el modo de demostración,
 los juegos 1–8 en NTSC y PAL, dos jugadores, `-wild` (dirección al azar, también sobre las
 orillas), largos recorridos `-ghost` desde los puentes 60 y 100. `golden.txt` guarda el hash de
-las líneas de cada recorrido tal como lo juega `dli_removed`, hecho en el commit de la primera línea de `REFERENCE` con los de las líneas siguientes encima (el color de la orilla por línea, `f9b51e5`).
+las líneas de cada recorrido tal como lo juega `dli_removed`, hecho en el commit de `REFERENCE` (`73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -231,6 +231,18 @@ código que sustituyen.
     verificaciones de los ports de ZX. Los mismos bytes en 300 000 líneas, las 17 pasadas
     iguales, `game_check` sin cambios. Los ports de ZX hacen lo mismo (river_raid_zx: sin
     memoria de pantalla, una línea dibujada a partir de sus números, los adornos como sprites).
+30. La pantalla como en los ports de ZX (`display.cpp`): un sprite sobre la forma vacía
+    (`Rom::emptyShape`, $B900: sin proyectil, tanque ni avión) no tiene filas, y un objeto vacío
+    (tipos 0 y 1) no tiene colisiones, así que ninguno toca nada. Una fila contra su línea del
+    río es `rowTouches`, la prueba de `dh_pf` y `ln_edge` de los ports de ZX: los ciclos de su
+    primer y último punto (8 bits, sin recortar al playfield) contra los huecos de la línea
+    (`gapsOf`: los dos del agua y los dos de la orilla, + 32): el borde si no está dentro de
+    ningún hueco del agua y está sobre un hueco de la orilla, la orilla si no está dentro de
+    ningún hueco de la orilla, cualquiera (`Touch::under`) si no está dentro de ningún hueco del
+    agua. Las filas de dos sprites se encuentran en cualquier sitio: ya no se recorta nada al
+    playfield (ciclos 32–223). Solo el avión fantasma podía salir de él; ahora `Game::ghost` lo
+    mantiene encima (X 33–215). Los 17 recorridos y `game_check` iguales salvo `ghost_wild_b60`
+    (allí el avión salía del playfield); `REFERENCE` es ahora solo ese commit.
 
 ## Lo siguiente
 
