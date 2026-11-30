@@ -79,13 +79,18 @@ struct XBox {
 	bool meets(const XBox &o) const { return left < o.right && o.left < right; }
 };
 
-// The colour clocks of a line, one bit each.
+// The colour clocks a sprite's row can reach, one bit each (hpos 0 to 255 and a row's width
+// past it: not cut to the playfield, as the ZX ports' hit_setup)
 struct Mask {
-	uint64_t w[3] = {};
-	void set(int from, int count) {   // clocks from..from+count-1, clipped to the line
-		for (int x = std::max(0, from); x < std::min(kClocks, from + count); x++) w[x >> 6] |= uint64_t(1) << (x & 63);
+	uint64_t w[5] = {};
+	void set(int from, int count) {   // clocks from..from+count-1 (from the playfield's start: -32 on)
+		for (int x = from + 32; x < from + 32 + count; x++) w[x >> 6] |= uint64_t(1) << (x & 63);
 	}
-	bool operator&(const Mask &o) const { return (w[0] & o.w[0]) | (w[1] & o.w[1]) | (w[2] & o.w[2]); }
+	bool operator&(const Mask &o) const {
+		uint64_t m = 0;
+		for (int i = 0; i < 5; i++) m |= w[i] & o.w[i];
+		return m != 0;
+	}
 };
 Mask spriteMask(const Span &sp) {
 	Mask m;
@@ -128,12 +133,12 @@ bool rowTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const Shore
 	}
 }
 
-// Two sprites' rows on a scanline: their spans, then bit by bit where they meet (on the line).
+// Two sprites' rows on a scanline: their spans, then bit by bit where they meet (anywhere:
+// not cut to the playfield).
 bool spritesTouch(uint8_t bitsA, int countA, uint8_t hposA, uint8_t sizeA, uint8_t bitsB, int countB, uint8_t hposB, uint8_t sizeB) {
 	if (!bitsA || !bitsB) return false;
 	const Span p = spriteSpan(bitsA, countA, hposA, sizeA), q = spriteSpan(bitsB, countB, hposB, sizeB);
-	const int a = std::max({p.left, q.left, 0}), b = std::min({p.right, q.right, kClocks});
-	if (a >= b) return false;
+	if (p.left >= q.right || q.left >= p.right) return false;
 	return spriteMask(p) & spriteMask(q);
 }
 
