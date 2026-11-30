@@ -96,7 +96,7 @@ public:
 	// Called in frame() right after display(), e.g. to draw the frame.
 	std::function<void()> afterDisplay;
 	// Called after each new river line (world().gen.s is the state right after it), if set.
-	std::function<void(const uint8_t *line)> afterLine;
+	std::function<void()> afterLine;
 
 	// What a frame shows and plays. The river area: drawRiver(), after display(): rows
 	// kRiverTop.. of the 384 x 240 screen buffer (see status_bar.h) as the original shows it this
@@ -166,10 +166,9 @@ public:
 		World::State world;
 		uint8_t frameCount, attractFlags, attractTimer, scrollFrac, logoShown;
 		Scroller scroller;
-		uint16_t screenTop;
 	};
 	SkipState skipState() const {
-		return {world_.state(), console_.frameCount, console_.attractFlags, console_.attractTimer, scrollFrac_, logoShown_, scroller_, river_.top};
+		return {world_.state(), console_.frameCount, console_.attractFlags, console_.attractTimer, scrollFrac_, logoShown_, scroller_};
 	}
 	void setSkipState(const SkipState &s);
 

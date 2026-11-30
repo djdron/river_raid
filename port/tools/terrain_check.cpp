@@ -44,12 +44,13 @@ int main(int argc, char **argv) {
 	if (start - 1 < first || start + count - 1 >= first + nFrames) { std::fprintf(stderr, "range outside trace\n"); return 2; }
 
 	rr::World gen(rom);
-	uint8_t line[rr::kLineBytes];
+	rr::Line made;
+	uint8_t line[rr::kLineBytes] = {};
 	if (fresh) {
 		gen.startGame(fresh);
 		int total = 0;
 		for (int fr = freshFrom + 1; fr < start; fr++) total += (ram(fr)[0x2F] - ram(fr - 1)[0x2F]) & 31;
-		for (int k = 0; k < total; k++) gen.nextLine(line);
+		for (int k = 0; k < total; k++) gen.nextLine(made);
 		gen.loadGameOwned(ram(start - 1));
 		auto d0 = gen.diffWithRam(ram(start - 1), false);
 		std::printf("fresh start of game %d, %d lines generated: %zu fields differ at frame %d\n", fresh, total, d0.size(), start - 1);
@@ -62,7 +63,8 @@ int main(int argc, char **argv) {
 		const uint8_t *prev = ram(fr - 1), *cur = ram(fr);
 		int n = (cur[0x2F] - prev[0x2F]) & 31;           // lines generated in this frame
 		gen.loadGameOwned(prev);
-		for (int k = 0; k < n; k++) gen.nextLine(line);
+		for (int k = 0; k < n; k++) gen.nextLine(made);
+		made.bytes(line);   // the last one as the original's screen memory has it
 		lines += n;
 		auto diffs = gen.diffWithRam(cur, false);
 		bool lineBad = false;

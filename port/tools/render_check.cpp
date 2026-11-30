@@ -89,7 +89,9 @@ int main(int argc, char **argv) {
 		const long shown = lineCount - 2;
 		while (long(states.size()) <= shown) {
 			lines.emplace_back(rr::kLineBytes);
-			gen.nextLine(lines.back().data());
+			rr::Line made;
+			gen.nextLine(made);
+			made.bytes(lines.back().data());
 			states.push_back(gen.state());
 		}
 		rr::World::State s = states[shown];

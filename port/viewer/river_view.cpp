@@ -205,7 +205,7 @@ public:
 		if (known >= 0) return known;
 		rr::World world = head_.game.world();
 		const uint8_t level = sections_.empty() ? world.gen.s.level : sections_.back().level;
-		uint8_t buf[rr::kLineBytes];
+		rr::Line buf;
 		for (long n = lines(); n < lines() + 100000; n++) {
 			world.nextLine(buf);
 			if (world.gen.s.level != level && n > line) return n;
@@ -324,7 +324,7 @@ private:
 		// river area is drawn there. newLine: called with the generator state after each new line.
 		void step(bool pal, uint8_t (*live)[rr::kRowWidth], const std::function<void(const rr::RiverState &)> &newLine) {
 			frame++;
-			game.afterLine = [this, &newLine](const uint8_t *) {
+			game.afterLine = [this, &newLine]() {
 				lines++;
 				if (newLine) newLine(game.world().gen.s);
 			};
@@ -357,7 +357,7 @@ private:
 			}
 			frame++;
 			exactFrom = frame + kSettleFrames;
-			game.afterLine = [this, &newLine](const uint8_t *) {
+			game.afterLine = [this, &newLine]() {
 				lines++;
 				if (newLine) newLine(game.world().gen.s);
 			};

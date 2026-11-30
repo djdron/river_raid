@@ -16,9 +16,9 @@ void World::restoreCheckpoint() {
 	objects.restoreCheckpoint(gen.s, *rom_);
 }
 
-void World::nextLine(uint8_t line[kLineBytes], Shores *shores) {
+void World::nextLine(Line &line) {
 	const BankObstacle obstacle = objects.obstacle();
-	gen.nextLine(line, shores, obstacle);
+	gen.nextLine(line, obstacle);
 	objects.afterLine(gen.s, *rom_);
 }
 
@@ -42,7 +42,7 @@ void World::setRiver(uint32_t seed, int bridge) {
 	run.gen.s.level = starts[0].level;
 	run.restoreCheckpoint();
 	int at = 1;   // the bridge the river is flying towards
-	uint8_t line[kLineBytes];
+	Line line;
 	auto runTo = [&](int target, RiverGen::Start &start) {
 		for (; at < target; at++) {
 			// a new checkpoint at each bridge; the level changes with it (after 80: 79, 80, 79...)

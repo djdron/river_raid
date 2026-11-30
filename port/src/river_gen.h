@@ -4,7 +4,8 @@
 // cartridge). The generator depends only on its own state: not on the player, not on
 // POKEY RANDOM (checked against the original on 120 000 lines). Each call of nextLine()
 // produces one new line at the top of the screen:
-//   - 48 bytes of 2-bit-per-pixel bitmap (ANTIC mode E, 192 pixels),
+//   - its shores and its decoration's row, apart (Line; Line::bytes() puts them together as the
+//     original's 48 bytes of 2-bit-per-pixel bitmap, ANTIC mode E, 192 pixels),
 //   - updated river geometry (bank, water, island),
 //   - where its objects go (Objects, objects.h, places them as the lines come: World, world.h).
 //
@@ -37,15 +38,32 @@ constexpr uint8_t kIslandOpening = 0x40;
 constexpr uint8_t kDecoLeft = 0x80;
 
 
-// A line as the collisions see it (display.cpp): where its bank (green) and its water are,
-// pixels a..b-1 (0-191), left to right. The edge (brown) is what lies between them: the 4
-// pixels next to the water where the generator puts a shore, more at a small island. A
-// flashing line (at a bridge's road) draws its bank in the edge's colour: it has no bank.
-// Houses and roads are not looked at (as if the line had no decoration).
+// A line's shores: where its bank (green) and its water are, pixels a..b-1 (0-191), left to
+// right. The edge (brown) is what lies between them: the 4 pixels next to the water where the
+// generator puts a shore, more at a small island. A flashing line (at a bridge's road) draws
+// its bank in the edge's colour: it has no bank. The collisions look only at these (display.cpp):
+// not at the decoration, which only jets fly over.
 struct Shores {
 	struct Stretch { int a = 0, b = 0; };
 	Stretch bank[3], water[2];
 	int banks = 0, waters = 0;
+};
+
+// A row of a decoration (a house, a road; sub $B01A): its bytes (4 pixels each, 2-bit colour
+// indices) from byte `pos` of the line, over the bank. width 0: none on the line.
+struct DecoRow {
+	static constexpr int kMaxWidth = 10;
+	uint8_t pos = 0, width = 0;
+	uint8_t bytes[kMaxWidth] = {};
+};
+
+// A generated line: its shores and its decoration's row, apart. bytes() puts them together as
+// the original's screen memory has the line (48 bytes, 4 pixels each: 1 bank, 2 edge, 3
+// water; the decoration's bytes over them).
+struct Line {
+	Shores shores;
+	DecoRow deco;
+	void bytes(uint8_t out[kLineBytes]) const;
 };
 
 // The object still being drawn in at the top, which the bank keeps clear of (Objects::obstacle)
@@ -127,10 +145,9 @@ public:
 	// sub $B194: remember the current river position as the restart point, next level.
 	void sectionCheckpoint();
 
-	// Generate one line; writes the bitmap into line[0..47].
-	// `shores`, if given, gets where its bank and water are (for the collisions, display.cpp)
+	// Generate one line: its shores and its decoration's row.
 	// `obstacle`: the object entering at the top, which the bank keeps clear of
-	void nextLine(uint8_t line[kLineBytes], Shores *shores, const BankObstacle &obstacle);
+	void nextLine(Line &line, const BankObstacle &obstacle);
 
 	// Where the games start. Games 1-8 have 4 starting points, 2 games each (one and two
 	// players): bridges 1, 5, 20 and 50 of the same river. The cartridge stores, for each, the
@@ -157,7 +174,7 @@ private:
 	void moveBank();                          // $A826-$A96B
 	bool bankWouldHitObject(bool movingLeft) const;   // $A8D2-$A95E
 	void startDecoration();                   // $A96C-$A9D6
-	void drawLine(uint8_t line[kLineBytes], Shores *shores);  // $AA8C-$AB75
+	void drawLine(Line &line);                // $AA8C-$AB75
 };
 
 }  // namespace rr

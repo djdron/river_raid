@@ -72,7 +72,6 @@ std::vector<uint8_t> Game::save() const {
 	put(raw, world_.state());
 	put(raw, river_.lines.empty() ? World::State() : river_.lineStates.back());   // the river and the objects before the oldest line
 	put(raw, uint16_t(river_.lines.size()));
-	put(raw, river_.top);
 	put(raw, resume_);
 	put(raw, busy_);
 	put(raw, gameOverText_);
@@ -92,12 +91,11 @@ void Game::load(const std::vector<uint8_t> &data) {
 	world_.setState(now);
 	get(raw, at, oldest);
 	get(raw, at, lines);
-	get(raw, at, river_.top);
 	get(raw, at, resume_);
 	get(raw, at, busy_);
 	get(raw, at, gameOverText_);
 	get(raw, at, pal_);
-	river_.rebuild(world_, oldest, lines);   // screen memory again, from the generator's state before its oldest line
+	river_.rebuild(world_, oldest, lines);   // the lines again, from the generator's state before the oldest
 	scan_ = {};
 }
 

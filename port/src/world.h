@@ -40,7 +40,7 @@ public:
 	// Respawn at the last checkpoint ($A3C8)
 	void restoreCheckpoint();
 	// One line: the river's, then the objects'
-	void nextLine(uint8_t line[kLineBytes], Shores *shores = nullptr);
+	void nextLine(Line &line);
 
 	// Another river and/or another starting bridge, worked out by running it. seed: game 1's
 	// river starts from this state of the LFSR (1..$FFFFFF: A low byte, B, C high byte)

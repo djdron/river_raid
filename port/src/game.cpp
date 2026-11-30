@@ -21,7 +21,7 @@ Game::Game(const Rom &rom) : world_(rom), rom_(rom) {}
 // A new river line goes above the others.
 void Game::pushLine() {
 	river_.push(world_);
-	if (afterLine) afterLine(river_.lines.front().data());
+	if (afterLine) afterLine();
 }
 
 void Game::frame(const Input &input, const std::function<uint8_t()> &random) {
@@ -294,7 +294,6 @@ void Game::setSkipState(const SkipState &s) {
 	scrollFrac_ = s.scrollFrac;
 	logoShown_ = s.logoShown;
 	scroller_ = s.scroller;
-	river_.top = s.screenTop;
 }
 
 void Game::playSound(Sound s) {

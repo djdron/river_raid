@@ -99,7 +99,9 @@ int main(int argc, char **argv) {
 	static const uint8_t flatColours[4] = {0x00, 0xD2, 0x20, 0x84};
 	for (int i = 0; i < lines; i++) {
 		uint8_t *src = &all[size_t(i) * rr::kLineBytes];
-		gen.nextLine(src);
+		rr::Line made;
+		gen.nextLine(made);
+		made.bytes(src);
 		uint8_t screen[rr::kRowWidth];
 		if (flat) {
 			for (int p = 0; p < rr::kRowWidth; p++) screen[p] = flatColours[(src[p >> 3] >> (6 - 2 * ((p >> 1) & 3))) & 3];

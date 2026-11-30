@@ -11,7 +11,6 @@ namespace rr {
 
 void Game::mapRam(RamMap &m) {
 	world_.mapRam(m);
-	river_.mapRam(m);
 	console_.mapRam(m);
 	m.byte("scrollFrac", 0x30, scrollFrac_).byte("bridgeFlash", 0x31, bridgeFlash_);
 	plane_.mapRam(m);
@@ -28,7 +27,6 @@ void Game::loadFromRam(const uint8_t *ram) {
 	mapRam(m);
 	m.load(ram);
 	pal_ = ram[0xBF] == 0;   // A06F: GTIA's PAL bits, 0 on a PAL machine
-	river_.linesFromRam(ram);
 	// colours the VBI set (not in RAM): as it computes them
 	colourWater_ = (!console_.paused() && bridgeFlash_ && !((bridgeFlash_ + 1) & 1)) ? 0x42 : 0x84;
 	colourEdge_ = 0x20;
@@ -69,8 +67,7 @@ std::vector<std::string> Game::diffWithRam(const uint8_t *orig) const {
 	const_cast<Game *>(this)->mapRam(m);   // (only read)
 	std::vector<std::string> diffs;
 	m.diff(ram, true, diffs);
-	const int line = river_.lineDifferingFromRam(ram);
-	if (line >= 0) diffs.push_back("screen line " + std::to_string(line));
+	if (!river_.topLineMatchesRam(ram)) diffs.push_back("screen top line");
 	return diffs;
 }
 
