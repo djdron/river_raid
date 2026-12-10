@@ -222,7 +222,9 @@ void Game::display() {
 		}
 		return false;
 	};
-	if (pfAny(1, tankBox, Touch::edge)) hit_.tankAtEdge = 0;
+	// the tank on the bank road (fires: drives to the edge and stops there) only: the one on a
+	// bridge never reads it (as the ZX ports; the original's $20 differs while one is on a bridge)
+	if ((objs.tank.fires & 0x80) && pfAny(1, tankBox, Touch::edge)) hit_.tankAtEdge = 0;
 	if (pfAny(2, planeBox, Touch::bank)) hit_.planeHitBank = 0;
 	if (pfAny(4, missileBox, Touch::under)) hit_.missileHitBank = 0;
 	if (pfAny(5, bulletBox, Touch::under)) hit_.bulletHitBank = 0;
