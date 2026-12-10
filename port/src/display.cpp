@@ -169,9 +169,15 @@ void Game::display() {
 	};
 	struct Rows { int y0 = 0, y1 = -1; };
 	auto box = [&](int y0, int y1) { Rows b; b.y0 = std::max(y0, kFirstLine); b.y1 = std::min(y1, kLines - 1); return b; };
-	// a sprite on the empty shape (no dots: the shell, tank or plane not there) has no rows, so
-	// none of its collisions is looked for (the ZX ports: no rows at once)
-	auto boxOf = [&](uint16_t shape, int y0, int y1) { return shape == rom_.emptyShape() ? Rows{} : box(y0, y1); };
+	// a sprite's rows with dots only: the empty ones above and below cut (none inside any
+	// shape), the empty shape (no dots: the shell, tank or plane not there) none, so that none
+	// of its collisions is looked for (the ZX ports the same: dh_lists)
+	auto boxOf = [&](uint16_t shape, int y0, int y1) {
+		int a = 0, b = y1 - y0;
+		while (a <= b && !rom_.at(uint16_t(shape + a))) a++;
+		while (b >= a && !rom_.at(uint16_t(shape + b))) b--;
+		return a > b ? Rows{} : box(y0 + a, y0 + b);
+	};
 	const Rows shellBox = boxOf(rom_.shellShape(objs.shell.frame), objs.shell.y, objs.shell.y + 15),
 		tankBox = boxOf(rom_.tankShape(objs.tank.kind), objs.tank.y, objs.tank.y + 10),
 		planeBox = boxOf(rom_.planeShape(plane_.frame), 0xAA, 0xAA + 13);
