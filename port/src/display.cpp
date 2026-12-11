@@ -285,6 +285,7 @@ void Game::display() {
 			o.edge = objectKind(sl.kind).turnsAtEdge();
 			o.bridge = bridge;
 			o.count = count;
+			o.cutAtEnd = count < row + 1;
 			uint8_t bits = 0;   // all its rows ORed: its box across
 			for (int k = 0; k < count; k++) {
 				o.rows[size_t(k)] = rom_.at(uint16_t(shapes + row - k));
@@ -310,8 +311,15 @@ void Game::display() {
 			if (touches(2, planeBox, planeX, o)) hit_.planeHitObject = n;
 		}
 		if (o.slot < kSlots) {
+			// the edge only where moveObjects reads it in this frame (Wanderer: its alternate
+			// frames, awake, or woken in it: wakeObject every 16 frames), and every frame while
+			// cut at the river's end (not drawn past it, the bit read as its last drawn frame
+			// left it); else its bit as it was (not the original's, never read then)
 			Slot &obj = objs.slot[size_t(o.slot)];
-			obj.flags = uint8_t((obj.flags & ~slotflag::kTouchingEdge) | (edgeOf(o) ? slotflag::kTouchingEdge : 0));
+			const bool read = !((o.slot ^ console_.frameCount ^ objs.slotParity) & 1) &&
+				((obj.flags & slotflag::kAwake) || !(console_.frameCount & 0x0F));
+			if (!o.edge || read || o.cutAtEnd)
+				obj.flags = uint8_t((obj.flags & ~slotflag::kTouchingEdge) | (edgeOf(o) ? slotflag::kTouchingEdge : 0));
 		}
 	}
 	// the bank colour of each scanline: each river line keeps its own (lineBank, from as it

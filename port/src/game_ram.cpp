@@ -56,12 +56,12 @@ void Game::saveToRam(uint8_t *ram) const {
 
 std::vector<std::string> Game::diffWithRam(const uint8_t *orig) const {
 	// The collisions do not see the decoration (houses, roads), which only jets fly over; the
-	// "touching the edge" bit is read only for helicopters, balloons and ships (moveObjects):
-	// the display tests only theirs, and the others' is not compared
+	// "touching the edge" bit is read only for helicopters, balloons and ships (moveObjects),
+	// and for them only in the frames it moves them (display: tested only then): it is not
+	// compared (what it does is: their moves)
 	std::vector<uint8_t> copy(orig, orig + 0x4000);
 	for (int i = 0; i < kSlots; i++)
-		if (!objectKind(world_.objects.slot[i].kind).turnsAtEdge())
-			copy[size_t(0x42 + i)] = uint8_t((copy[size_t(0x42 + i)] & ~slotflag::kTouchingEdge) | (world_.objects.slot[i].flags & slotflag::kTouchingEdge));
+		copy[size_t(0x42 + i)] = uint8_t((copy[size_t(0x42 + i)] & ~slotflag::kTouchingEdge) | (world_.objects.slot[i].flags & slotflag::kTouchingEdge));
 	const uint8_t *ram = copy.data();
 	RamMap m;
 	const_cast<Game *>(this)->mapRam(m);   // (only read)
