@@ -298,18 +298,17 @@ void Game::display() {
 		}
 	};
 	place(objects);
-	// Each touch the object's slot, the later over the earlier (as the original's bands), but an
-	// explosion (kinds 2-6) not over a live object (not the original's: there it let the plane
-	// through an enemy, lost the bullet's or the shell's hit)
-	auto put = [&](uint8_t &hit, uint8_t n) {
-		if ((hit & 0x80) || objs.slot[n].kind >= object::kJet || objs.slot[hit].kind < object::kJet) hit = n;
-	};
 	for (const ObjectRows &o : objects) {
 		if (o.slot < kSlots && objs.slot[size_t(o.slot)].kind <= 1) continue;   // empty (kinds 0, 1: the empty shape): no collisions
 		const uint8_t n = uint8_t(o.slot);
-		if (touches(5, bulletBox, bulletX, o)) put(hit_.bulletHitObject, n);
-		if (!o.bridge && touches(0, shellBox, shellX, o)) put(hit_.shellHitObject, n);
-		if (touches(2, planeBox, planeX, o)) put(hit_.planeHitObject, n);
+		// the later touch over the earlier (as the original's bands), an explosion's (kinds 2-6)
+		// none (not the original's: there one over an enemy let the plane through it, lost the
+		// bullet's or the shell's hit; else the game never acts on one)
+		if (o.slot >= kSlots || objs.slot[size_t(o.slot)].kind >= object::kJet) {
+			if (touches(5, bulletBox, bulletX, o)) hit_.bulletHitObject = n;
+			if (!o.bridge && touches(0, shellBox, shellX, o)) hit_.shellHitObject = n;
+			if (touches(2, planeBox, planeX, o)) hit_.planeHitObject = n;
+		}
 		if (o.slot < kSlots) {
 			Slot &obj = objs.slot[size_t(o.slot)];
 			obj.flags = uint8_t((obj.flags & ~slotflag::kTouchingEdge) | (edgeOf(o) ? slotflag::kTouchingEdge : 0));
