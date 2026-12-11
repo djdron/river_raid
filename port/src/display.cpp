@@ -298,12 +298,24 @@ void Game::display() {
 		}
 	};
 	place(objects);
+	// Each touch the object's slot, the later over the earlier (as the original's bands), but
+	// never one ranked lower over a higher (not the original's: there an explosion over an
+	// enemy let the plane through it, the bullet's or the shell's hit lost; a fuel depot over
+	// an enemy refuelled the plane instead): an explosion (kinds 2-6) under a live object, for
+	// the plane a fuel depot under an enemy
+	auto rank = [&](uint8_t n, bool plane) {
+		const uint8_t kind = objs.slot[n].kind;
+		return kind < object::kJet ? 0 : plane && kind == object::kFuel ? 1 : 2;
+	};
+	auto put = [&](uint8_t &hit, uint8_t n, bool plane) {
+		if ((hit & 0x80) || rank(n, plane) >= rank(hit, plane)) hit = n;
+	};
 	for (const ObjectRows &o : objects) {
 		if (o.slot < kSlots && objs.slot[size_t(o.slot)].kind <= 1) continue;   // empty (kinds 0, 1: the empty shape): no collisions
 		const uint8_t n = uint8_t(o.slot);
-		if (touches(5, bulletBox, bulletX, o)) hit_.bulletHitObject = n;
-		if (!o.bridge && touches(0, shellBox, shellX, o)) hit_.shellHitObject = n;
-		if (touches(2, planeBox, planeX, o)) hit_.planeHitObject = n;
+		if (touches(5, bulletBox, bulletX, o)) put(hit_.bulletHitObject, n, false);
+		if (!o.bridge && touches(0, shellBox, shellX, o)) put(hit_.shellHitObject, n, false);
+		if (touches(2, planeBox, planeX, o)) put(hit_.planeHitObject, n, true);
 		if (o.slot < kSlots) {
 			Slot &obj = objs.slot[size_t(o.slot)];
 			obj.flags = uint8_t((obj.flags & ~slotflag::kTouchingEdge) | (edgeOf(o) ? slotflag::kTouchingEdge : 0));
