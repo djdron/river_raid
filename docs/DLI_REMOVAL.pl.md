@@ -287,6 +287,27 @@ Gra nie jest więc już w każdej klatce taka jak oryginał: w klatkach liczonyc
 które oryginał pominął. `game_check` względem oryginału jest dla `RR_DISPLAY=simple`; w trybie
 domyślnym zgłasza te klatki.
 
+### Liczone tylko tam, gdzie gra to czyta
+
+Trzy z kolizji są pomijane tam, gdzie gra by na nie nie zareagowała. Przebiegi
+(`tools/trace/compare.sh`) różnią się tylko wymienionymi bajtami, nigdy grą:
+
+- **Krawędź czołgu** ($20, P1PF) tylko dla czołgu na przybrzeżnej drodze (tego, który strzela):
+  czołg na moście nigdy jej nie czyta.
+- **Krawędź obiektu** (bit 0 flag jego slotu, P3PF) tylko w klatkach, w których czyta ją
+  `moveObjects`: co drugą klatkę obiektu (bit 0 (slot ^ frameCount ^ slotParity) wyzerowany), gdy
+  jest obudzony albo może zostać obudzony (`wakeObject`, co 16 klatek); i w każdej klatce, póki
+  jest ucięty końcem rzeki, bo potem nie jest rysowany i czyta bit zostawiony przez swoją ostatnią
+  narysowaną klatkę. Inaczej bit zostaje; `diffWithRam` nie porównuje go z oryginałem. W portach
+  ZX odpadło tak ~85% sprawdzeń krawędzi.
+- **Brak kolizji z wybuchem** (rodzaje 2-6): gra nie reaguje na żaden (trafienia pocisku, granatu
+  i samolotu tylko w żywy obiekt), więc w $1C, $1D i $1F jest $FF tam, gdzie dotknięto wybuchu. To
+  zmienia też grę tam, gdzie zapisy oryginału się nadpisują: wybuch niżej na ekranie niż wróg,
+  którego samolot dotknął w tej samej klatce, zajmował jego miejsce, a gra, widząc wybuch,
+  przepuszczała samolot przez wroga (tak samo ginęło trafienie pocisku lub granatu). Tu wróg się
+  liczy. W przebiegach śladów zdarzyło się to raz na ~660 000 klatek (zestrzelony helikopter); u
+  wymyślonego gracza od mostu 80 mniej więcej raz na 80 mostów.
+
 ### Każdy obiekt na y swojego slotu
 
 Obiekty są stawiane wprost ze swoich slotów, bez przejścia licznikiem DLI: wiersze od linii rastra

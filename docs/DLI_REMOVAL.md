@@ -295,6 +295,28 @@ So the game is no longer the original's in every frame: on the frames RR_GEOMCHE
 original missed counts. `game_check` against the original is for `RR_DISPLAY=simple`; with the
 default it reports those frames.
 
+### Worked out only where the game reads it
+
+Three of the collisions are left out where the game would not act on them. The runs
+(`tools/trace/compare.sh`) differ only in the bytes named, never in the game:
+
+- **The tank's edge** ($20, P1PF) only for the tank on the bank road (the one that fires): the
+  one on a bridge never reads it.
+- **An object's edge** (bit 0 of its slot's flags, P3PF) only in the frames `moveObjects`
+  reads it: the object's alternate frames ((slot ^ frameCount ^ slotParity) bit 0 clear), when
+  it is awake or may be woken (`wakeObject`, every 16 frames); and every frame while it is cut
+  at the river's end, since once past it it is not drawn and reads the bit its last drawn frame
+  left. Else the bit stays as it was; `diffWithRam` does not compare it with the original's.
+  On the ZX ports this left out ~85% of the edge tests.
+- **No collisions with an explosion** (kinds 2-6): the game acts on none (the bullet's and the
+  shell's hits, the plane's, only on a live object), so $1C, $1D and $1F hold $FF where one
+  was touched. This also changes the game where the original's stores overwrite each other:
+  an explosion further down the screen than an enemy the plane touched in the same frame took
+  its place, and the game, seeing an explosion, let the plane through the enemy (the bullet's
+  or the shell's hit lost the same way). Here the enemy counts. In the trace runs that happened
+  once in ~660 000 frames (a helicopter shot); with a made-up player from bridge 80 about once
+  in 80 bridges.
+
 ### Each object at its slot's y
 
 The objects are placed straight from their slots, without the DLI's counter walk: rows from

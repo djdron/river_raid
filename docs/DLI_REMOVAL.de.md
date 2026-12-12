@@ -306,6 +306,29 @@ zählt (0,01–0,25 %), trifft eine Kugel ein Objekt oder ein Flugzeug das Ufer 
 eine Berührung, die das Original verpasste, zählt. `game_check` gegen das Original ist für
 `RR_DISPLAY=simple`; mit dem Standard meldet es diese Bilder.
 
+### Nur dort gerechnet, wo das Spiel es liest
+
+Drei der Kollisionen werden dort weggelassen, wo das Spiel nicht auf sie reagieren würde. Die
+Läufe (`tools/trace/compare.sh`) unterscheiden sich nur in den genannten Bytes, nie im Spiel:
+
+- **Die Kante des Panzers** ($20, P1PF) nur für den Panzer auf der Uferstraße (den, der feuert):
+  der auf einer Brücke liest sie nie.
+- **Die Kante eines Objekts** (Bit 0 der Flags seines Slots, P3PF) nur in den Frames, in denen
+  `moveObjects` sie liest: jeden zweiten Frame des Objekts (Bit 0 von (slot ^ frameCount ^
+  slotParity) gelöscht), wenn es wach ist oder geweckt werden kann (`wakeObject`, alle 16
+  Frames); und jeden Frame, solange es am Ende des Flusses abgeschnitten ist, denn danach wird es
+  nicht gezeichnet und liest das Bit, das sein letzter gezeichneter Frame hinterließ. Sonst bleibt
+  das Bit; `diffWithRam` vergleicht es nicht mit dem des Originals. Auf den ZX-Ports fielen so
+  ~85% der Kantenprüfungen weg.
+- **Keine Kollisionen mit einer Explosion** (Arten 2-6): das Spiel reagiert auf keine (Treffer
+  von Geschoss, Granate und Flugzeug nur auf ein lebendes Objekt), also stehen in $1C, $1D und $1F
+  $FF, wo eine berührt wurde. Das ändert auch das Spiel, wo sich die Speicherungen des Originals
+  überschreiben: eine Explosion weiter unten auf dem Bildschirm als ein Feind, den das Flugzeug im
+  selben Frame berührte, nahm dessen Platz ein, und das Spiel, das eine Explosion sah, ließ das
+  Flugzeug durch den Feind (der Treffer von Geschoss oder Granate ging ebenso verloren). Hier zählt
+  der Feind. In den Trace-Läufen geschah das einmal in ~660 000 Frames (ein abgeschossener
+  Hubschrauber); mit einem erfundenen Spieler ab Brücke 80 etwa einmal in 80 Brücken.
+
 ### Jedes Objekt am y seines Slots
 
 Die Objekte werden direkt aus ihren Slots gesetzt, ohne den Zählergang des DLI: Zeilen ab

@@ -148,7 +148,7 @@ river_view [rom] [选项]
 - 字段、函数和常量按含义命名（`plane.state`、`shell.timer`、`enteringSlot`、`positionObject`、`kFacingLeft`）；每个字段的注释给出它在原版 RAM 中的地址，每个函数给出它所来自的代码地址，因此仍可对照反汇编（`disasm/`）和记录；每个类还列出自己的字节及其地址（`mapRam`），因此状态可以与原版的 RAM 比较；
 - 卡带的表通过 `src/rom.h` 中的具名访问函数读取（`rom.points(type)`、`rom.objectHeight(type)`、`rom.shellRise(t)`……），而不是按地址；
 - 原版中 8 位回绕的值在这里也保持 8 位回绕（`lo()`），因为位置会绕过屏幕边缘；原版把 6502 的进位标志从一次加法带到下一次时，`addWithCarry`/`subtractWithBorrow` 会明确写出来；BCD 计数器（`Bcd<N>`，`src/fixed.h`）按 6502 十进制模式的方式相加，没有浮点数；
-- 显示没有显示列表中断：每个物体位于其槽位的 y，碰撞是简单的几何（`display.cpp`）；游戏在 0.01–0.25% 的帧上与原版不同，即原版晚一帧才看到或根本没看到的某次接触（[docs/DLI_REMOVAL.zh.md](../docs/DLI_REMOVAL.zh.md)）。
+- 显示没有显示列表中断：每个物体位于其槽位的 y，碰撞是简单的几何（`display.cpp`）；游戏在 0.01–0.25% 的帧上与原版不同，即原版晚一帧才看到或根本没看到的某次接触；爆炸不和飞机及子弹做测试（原版中更靠下的爆炸会让飞机穿过敌人），物体的边缘只在游戏读取它的帧里计算（[docs/DLI_REMOVAL.zh.md](../docs/DLI_REMOVAL.zh.md)）。
 
 不应改变行为的修改用 `tools/equivalence` 检查：它在工作副本旁构建一个旧提交（06ffc73 及以后），让两者在每局的 150 000 行河上（NTSC 和 PAL）、在从开机开始和从原版记录中 194 个状态开始的随机游戏上运行，每一步之后比较全部状态、屏幕和声音寄存器。生成器、游戏和显示的重命名和重构都这样检查过（0 差异），也通过了下面所有的检查。
 

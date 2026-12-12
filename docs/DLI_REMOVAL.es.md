@@ -302,6 +302,28 @@ RR_GEOMCHECK (0,01–0,25%) una bala alcanza un objeto o un avión la orilla un 
 cuenta un contacto que el original no vio. `game_check` frente al original es para
 `RR_DISPLAY=simple`; con el predeterminado informa de esos fotogramas.
 
+### Calculado solo donde el juego lo lee
+
+Tres de las colisiones se omiten donde el juego no reaccionaría a ellas. Las pasadas
+(`tools/trace/compare.sh`) difieren solo en los bytes nombrados, nunca en el juego:
+
+- **El borde del tanque** ($20, P1PF) solo para el tanque de la carretera de la orilla (el que
+  dispara): el de un puente nunca lo lee.
+- **El borde de un objeto** (bit 0 de los flags de su slot, P3PF) solo en los fotogramas en que
+  `moveObjects` lo lee: uno de cada dos del objeto (bit 0 de (slot ^ frameCount ^ slotParity) a
+  cero), cuando está despierto o puede despertarse (`wakeObject`, cada 16 fotogramas); y cada
+  fotograma mientras está cortado al final del río, porque después ya no se dibuja y lee el bit
+  que dejó su último fotograma dibujado. Si no, el bit se queda; `diffWithRam` no lo compara con
+  el del original. En los ports de ZX esto quitó ~85% de las pruebas del borde.
+- **Sin colisiones con una explosión** (tipos 2-6): el juego no reacciona a ninguna (los aciertos
+  de la bala, el proyectil y el avión solo en un objeto vivo), así que $1C, $1D y $1F tienen $FF
+  donde se tocó una. Esto cambia también el juego donde los guardados del original se pisan: una
+  explosión más abajo en la pantalla que un enemigo que el avión tocó en el mismo fotograma ocupaba
+  su lugar, y el juego, al ver una explosión, dejaba pasar el avión a través del enemigo (el
+  acierto de la bala o del proyectil se perdía igual). Aquí el enemigo cuenta. En las pasadas de
+  trazas pasó una vez en ~660 000 fotogramas (un helicóptero derribado); con un jugador inventado
+  desde el puente 80, más o menos una vez cada 80 puentes.
+
 ### Cada objeto en la y de su slot
 
 Los objetos se colocan directamente desde sus slots, sin el recorrido del contador del DLI: filas

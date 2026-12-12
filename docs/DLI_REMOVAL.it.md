@@ -301,6 +301,29 @@ RR_GEOMCHECK (0,01–0,25%) un proiettile colpisce un oggetto o un aereo la riva
 oppure conta un contatto che l'originale ha mancato. `game_check` contro l'originale è per
 `RR_DISPLAY=simple`; con il predefinito segnala quei fotogrammi.
 
+### Calcolato solo dove il gioco lo legge
+
+Tre delle collisioni sono lasciate fuori dove il gioco non reagirebbe. Le esecuzioni
+(`tools/trace/compare.sh`) differiscono solo nei byte nominati, mai nel gioco:
+
+- **Il bordo del carro** ($20, P1PF) solo per il carro sulla strada di riva (quello che spara):
+  quello su un ponte non lo legge mai.
+- **Il bordo di un oggetto** (bit 0 dei flag del suo slot, P3PF) solo nei fotogrammi in cui
+  `moveObjects` lo legge: uno ogni due dell'oggetto (bit 0 di (slot ^ frameCount ^ slotParity) a
+  zero), quando è sveglio o può essere svegliato (`wakeObject`, ogni 16 fotogrammi); e ogni
+  fotogramma mentre è tagliato alla fine del fiume, perché dopo non viene disegnato e legge il bit
+  lasciato dal suo ultimo fotogramma disegnato. Altrimenti il bit resta; `diffWithRam` non lo
+  confronta con quello dell'originale. Sui port ZX questo ha tolto ~85% dei controlli del bordo.
+- **Nessuna collisione con un'esplosione** (tipi 2-6): il gioco non reagisce a nessuna (i colpi
+  del proiettile, della granata e dell'aereo solo su un oggetto vivo), quindi $1C, $1D e $1F
+  contengono $FF dove ne è stata toccata una. Questo cambia anche il gioco dove i salvataggi
+  dell'originale si sovrascrivono: un'esplosione più in basso sullo schermo di un nemico che
+  l'aereo ha toccato nello stesso fotogramma ne prendeva il posto, e il gioco, vedendo
+  un'esplosione, lasciava passare l'aereo attraverso il nemico (il colpo del proiettile o della
+  granata si perdeva allo stesso modo). Qui il nemico conta. Nelle esecuzioni delle tracce è
+  successo una volta in ~660 000 fotogrammi (un elicottero abbattuto); con un giocatore inventato
+  dal ponte 80 circa una volta ogni 80 ponti.
+
 ### Ogni oggetto alla y del suo slot
 
 Gli oggetti sono messi direttamente dai loro slot, senza il giro del contatore del DLI: righe dalla
