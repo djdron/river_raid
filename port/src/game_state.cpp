@@ -96,7 +96,6 @@ void Game::load(const std::vector<uint8_t> &data) {
 	get(raw, at, gameOverText_);
 	get(raw, at, pal_);
 	river_.rebuild(world_, oldest, lines);   // the lines again, from the generator's state before the oldest
-	scan_ = {};
 }
 
 }  // namespace rr

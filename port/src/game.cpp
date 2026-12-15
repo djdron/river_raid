@@ -29,14 +29,14 @@ void Game::frame(const Input &input, const std::function<uint8_t()> &random) {
 		// sub $B0F1 is clearing memory: the main loop is stuck, only the interrupts run
 		busy_--;
 		if (busy_ == 1) console_.screenOn = 1;           // screen memory clear: colours back on
-		display();
+		collide();
 		if (afterDisplay) afterDisplay();
 		if (busy_ == 0) finishReset(input, random);
 		vbi(random);
 		return;
 	}
 	prepare();
-	display();
+	collide();
 	if (afterDisplay) afterDisplay();
 	logic(input, random);
 	vbi(random);

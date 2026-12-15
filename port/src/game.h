@@ -4,7 +4,7 @@
 // frame, and Game::frame() follows it:
 //   1. prepare(): at the top of the frame (AE99) the sprites are shown again, the tank and its
 //      shell go once below the screen, the panel is updated;
-//   2. display(): the screen is drawn: each object at its slot's y, the collisions as plain
+//   2. collide(): what the screen shows meets: each object at its slot's y, the collisions as plain
 //      geometry (display.cpp; the original's display list interrupt re-uses one sprite for
 //      every object and reads the hardware's collision registers, docs/DLI_REMOVAL.md);
 //   3. logic(): from scanline 160 (A197): object activation and movement, the tank on the
@@ -93,12 +93,12 @@ public:
 
 	// One frame. random() returns the next value read from POKEY RANDOM ($D20A).
 	void frame(const Input &input, const std::function<uint8_t()> &random);
-	// Called in frame() right after display(), e.g. to draw the frame.
+	// Called in frame() right after collide(), e.g. to draw the frame.
 	std::function<void()> afterDisplay;
 	// Called after each new river line (world().gen.s is the state right after it), if set.
 	std::function<void()> afterLine;
 
-	// What a frame shows and plays. The river area: drawRiver(), after display(): rows
+	// What a frame shows and plays. The river area: drawRiver(), after collide(): rows
 	// kRiverTop.. of the 384 x 240 screen buffer (see status_bar.h) as the original shows it this
 	// frame (playfield, objects, the tank, its shell and the helicopter missile). Below it:
 	// the status bar (drawStatusBar) from the panel, the fuel, the scrolling line and the logo.
@@ -134,8 +134,8 @@ public:
 	// A saved state (needs keepLineStates): only what the game cannot make again. The variables
 	// (the state's members, eachState) and the river's and objects' state are kept; screen
 	// memory is kept as that state before its oldest line and the number of lines, and made
-	// again on loading (the river's lines depend only on it); the per-scanline data (scan) is
-	// made again by the next frame's display(). Runs of zero bytes are packed, so a saved state
+	// again on loading (the river's lines depend only on it); the objects' rows (objRows) are
+	// made again by the next frame's collide(). Runs of zero bytes are packed, so a saved state
 	// is well under 1 KB. load() needs the same starting points (setRiver).
 	std::vector<uint8_t> save() const;
 	void load(const std::vector<uint8_t> &data);
@@ -148,8 +148,9 @@ public:
 	// Parts of frame(), in order (frame() also handles the frames of a reset), for the river
 	// viewer, which runs them one by one, and sound_check (the driver alone).
 	void prepare();
-	// Each object at its slot's y, the collisions as plain geometry (display.cpp)
-	void display();
+	// Each object at its slot's y, the collisions as plain geometry (display.cpp); no drawing:
+	// drawRiver() draws from what it leaves (objRows)
+	void collide();
 	void logic(const Input &input, const std::function<uint8_t()> &random);
 	void vbi(const std::function<uint8_t()> &random);
 	// The sound part of the VBI (B2A5-B3D8): sets pokey() from the game state.
@@ -191,21 +192,22 @@ public:
 		if (plane_.x > 215) plane_.x = 215;
 	}
 
-	// The objects the display drew this frame (the checks: nxcheck): each one's first scanline,
-	// position, size, rows and their colours (the first row on the first scanline). Fixed
+	// Each object's rows this frame, as collide() places them (drawRiver draws them): its first
+	// scanline, position, size, its rows (the first on the first scanline, `top` its row in the
+	// shape, kept bottom up). Fixed
 	// arrays, so that a frame allocates nothing: an object has at most $80 rows (display.cpp).
-	struct DrawnObject {
+	struct ObjectRows {
 		static constexpr int kMaxRows = 0x80;
-		int slot = 0, first = 0;
+		int slot = 0, first = 0, top = 0;
 		uint8_t x = 0, size = 0;
 		bool edge = false;        // tested against the river's edge (turnsAtEdge)
 		bool bridge = false;
 		bool cutAtEnd = false;    // rows cut at the river's end (going: its last drawn soon)
 		int count = 0;            // rows
 		int left = 0, right = 0;  // the box across: the clocks of the set dots over all rows
-		std::array<uint8_t, kMaxRows> rows{}, colours{};
+		std::array<uint8_t, kMaxRows> rows{};
 	};
-	const std::vector<DrawnObject> &drawn() const { return drawn_; }
+	const std::vector<ObjectRows> &objRows() const { return objRows_; }
 
 	// The state as the original keeps it in RAM ($0000-$3FFF), for the checks against traces
 	// of the original (src/game_ram.cpp): the game's own bytes and those of its parts.
@@ -243,15 +245,9 @@ private:
 	// (sub $B0F1) clears them until the next frame's prepare() (AE99) draws them again.
 	bool spritesShown_ = false;
 
-	// What display() leaves for drawing: per scanline, the bank colour (COLPF0: a bridge's road
-	// has its own; index = scanline, 0..261) ...
-	struct Scanline {
-		uint8_t bankColour = 0;
-	};
-	std::array<Scanline, 262> scan_{};
-	// ... and each object (DrawnObject, above). The vector keeps its capacity from frame to
-	// frame.
-	std::vector<DrawnObject> drawn_;
+	// What collide() leaves for drawing: each object's rows (ObjectRows, above). The vector
+	// keeps its capacity from frame to frame.
+	std::vector<ObjectRows> objRows_;
 	// A sprite's graphics bits on a scanline: 0 the shell, 1 the tank, 2 the plane (players,
 	// 8 bits), 4 the helicopter's missile, 5 the bullet (missiles, 2 bits)
 	uint8_t spriteRow(int sprite, int line) const;

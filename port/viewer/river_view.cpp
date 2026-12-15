@@ -333,7 +333,7 @@ private:
 				running = true;
 			} else if (running) {
 				game.prepare();
-				game.display();
+				game.collide();
 				if (live) game.drawRiver(live);
 				// The original turns the screen off and stops after 128 x 2048 frames (about 73 minutes)
 				// without input (A1F5, $78): the viewer keeps flying, as if a key had just been touched.

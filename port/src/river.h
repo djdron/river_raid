@@ -44,7 +44,7 @@ struct River {
 	// since clear() (line k, 0 the newest, is number count - 1 - k: Decoration::line)
 	std::vector<Decoration> decorations;
 	long count = 0;
-	// The bank colour each line keeps on screen (lineBankColour(), as it enters): Game::display
+	// The bank colour each line keeps on screen (lineBankColour(), as it enters): Game::drawRiver
 	// colours the bank by them
 	Recent<uint8_t, kKept> lineBank;
 	// If set: the river's and the objects' state before each line, newest first, so the lines

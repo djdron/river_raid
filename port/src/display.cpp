@@ -144,9 +144,8 @@ bool spritesTouch(uint8_t bitsA, int countA, uint8_t hposA, uint8_t sizeA, uint8
 
 }  // namespace
 
-void Game::display() {
+void Game::collide() {
 	Objects &objs = world_.objects;
-	scan_ = {};
 	hit_ = Collisions();
 	constexpr int kLines = 262;
 	constexpr int kFirstLine = 24;
@@ -237,8 +236,7 @@ void Game::display() {
 	if (pairAny(2, planeBox, planeX, 0, shellBox, shellX)) hit_.planeHitShell = 0;
 	if (pairAny(4, missileBox, missileX, 2, planeBox, planeX)) hit_.missileHitPlane = 0;
 
-	using ObjectRows = DrawnObject;
-	std::vector<ObjectRows> &objects = drawn_;   // this frame's, kept for drawRiver()
+	std::vector<ObjectRows> &objects = objRows_;   // this frame's, kept for drawRiver()
 	objects.clear();
 	auto touches = [&](int sprite, const Rows &b, const XBox &x, const ObjectRows &o) {
 		if (!x.meets(XBox{o.left, o.right})) return false;
@@ -274,12 +272,12 @@ void Game::display() {
 			const bool facingLeft = sl.flags & slotflag::kFacingLeft;
 			const bool bridge = sl.flags & slotflag::kBridge;
 			const uint16_t shapes = rom_.shapeAddress(sl.kind + (facingLeft ? 0x10 : 0));
-			const uint16_t colours = rom_.coloursAddress(sl.type);
 			const int count = std::min(row + 1, 0x100 - x0);
 			out.emplace_back();
 			ObjectRows &o = out.back();
 			o.slot = n;
 			o.first = x0 - 0x44;
+			o.top = row;
 			o.x = sl.x;
 			o.size = sl.size;
 			o.edge = objectKind(sl.kind).turnsAtEdge();
@@ -290,7 +288,6 @@ void Game::display() {
 			for (int k = 0; k < count; k++) {
 				o.rows[size_t(k)] = rom_.at(uint16_t(shapes + row - k));
 				bits |= o.rows[size_t(k)];
-				o.colours[size_t(k)] = rom_.at(uint16_t(colours + row - k));
 			}
 			XBox box;
 			box.add(spriteSpan(bits, 8, o.x, o.size));
@@ -321,15 +318,6 @@ void Game::display() {
 			if (!o.edge || read || o.cutAtEnd)
 				obj.flags = uint8_t((obj.flags & ~slotflag::kTouchingEdge) | (edgeOf(o) ? slotflag::kTouchingEdge : 0));
 		}
-	}
-	// the bank colour of each scanline: each river line keeps its own (lineBank, from as it
-	// entered: the road's rows too), the VBI's above the river and on lines not yet drawn
-	const int last = endLine + 3;
-	uint8_t bank = colourBank_;
-	for (int l = kFirstLine; l <= last; l++) {
-		const int r = l - kRiverFirstLine;
-		if (console_.screenOn && r >= 0 && r < kRiverLines && size_t(r) < river_.lineBank.size()) bank = river_.lineBank[size_t(r)];
-		scan_[size_t(l)].bankColour = bank;
 	}
 }
 
@@ -364,7 +352,7 @@ void Game::drawRiver(uint8_t out[240][kRowWidth]) const {
 	for (int k = 0; k < kRiverLines; k++) {
 		const int line = kRiverFirstLine + k;
 		uint8_t *row = out[line - 8];
-		// the bank by the line's own colour (scan_'s is from before the frame's new lines)
+		// the bank by the line's own colour
 		const uint8_t bank = console_.screenOn && size_t(k) < river_.lineBank.size() ? river_.lineBank[size_t(k)] : colourBank_;
 		const uint8_t colours[4] = {0x00, bank, colourEdge_, colourWater_};
 		if (size_t(k) < river_.lines.size()) {
@@ -382,9 +370,12 @@ void Game::drawRiver(uint8_t out[240][kRowWidth]) const {
 			std::fill(row, row + kRowWidth, 0);
 		}
 		// players over the playfield (PRIOR 1), player 0 on top
-		for (const DrawnObject &o : drawn_)                                   // the objects
-			if (line >= o.first && line < o.first + o.count)
-				sprite(row, o.rows[size_t(line - o.first)], o.x, o.size, o.colours[size_t(line - o.first)]);
+		for (const ObjectRows &o : objRows_)                                  // the objects, each row
+			if (line >= o.first && line < o.first + o.count) {               // in its type's colour
+				const int k = line - o.first;
+				const uint16_t colours = rom_.coloursAddress(objs.slot[size_t(o.slot)].type);
+				sprite(row, o.rows[size_t(k)], o.x, o.size, rom_.at(uint16_t(colours + o.top - k)));
+			}
 		const uint8_t planeColour = match_.player ? 0x8E : 0x1E;                 // COLPM2 (B542)
 		sprite(row, spriteRow(2, line), plane_.x, 0, planeColour);         // the plane
 		const uint8_t m2 = spriteRow(5, line);                              // its bullet

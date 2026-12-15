@@ -31,7 +31,7 @@ constexpr int kVisibleLast = 359;
 // Bank colour (COLPF0) of a line when it enters the screen (sub $AFD0).
 uint8_t bankColour(const RiverState &s, const Objects &objects);
 
-// The bank colour a line keeps on screen (Game::display), from the state right after
+// The bank colour a line keeps on screen (Game::drawRiver), from the state right after
 // generating it: the road colour of the bridge row it shows, else bankColour(). The row is the
 // one the original shows at a line a frame (y + height - $5E, a line older than as it enters,
 // as the display came before that frame's new line); faster, the original's road moved down
