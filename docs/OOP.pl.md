@@ -12,7 +12,7 @@ idą za `oop` i są z nią porównywane; `oop` to przepisanie tej samej gry, a n
 ## Zasady
 
 - **Ta sama gra.** W każdej klatce ten sam stan, te same rejestry dźwięku, ten sam obraz co w
-  commicie z `REFERENCE` (do kroku 31 w `dli_removed`). Bez float: pozycje, prędkości, paliwo i
+  commicie z `REFERENCE` (do kroku 31 wzorcem była `dli_removed`). Bez float: pozycje, prędkości, paliwo i
   liczniki czasu zostają bajtami z zawijaniem, ze swoimi bajtami części ułamkowej; punkty, mosty
   i rekordy zostają w BCD. Osobliwości też zostają: kolejność rzeczy w klatce, sloty i ich
   kolejność, obiekt zmieniający się w inny, ile razy i kiedy czytany jest RANDOM, klatki resetu,
