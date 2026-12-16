@@ -15,6 +15,7 @@ Activision の Atari 400/800 版 River Raid（1983）のリバースエンジニ
 - `tools/` — 逆アセンブラ、検証スクリプト
 - `oracle/` — libatari800 による基準実行（フレームごとの RAM と POKEY の記録）
 - [`port/`](port/README.ja.md) — C++ 移植：ゲーム（`river_raid`）、川のビューア、照合ツール
+- [`rust/`](rust/README.ja.md) — C++ 移植を学習のために Rust へ移したもの：SDL3 によるゲーム、`game_trace`、C++ 移植との照合
 - `rom/` — ここに自分の ROM ダンプを置く（リポジトリには含まれない）
 
 ## 免責事項

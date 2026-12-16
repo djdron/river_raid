@@ -19,6 +19,7 @@ nemici sullo schermo.
 - `tools/` — disassemblatore, script di verifica
 - `oracle/` — esecuzione di riferimento su libatari800 (tracce di RAM e POKEY fotogramma per fotogramma)
 - [`port/`](port/README.it.md) — il port in C++: il gioco (`river_raid`), il visualizzatore del fiume, gli strumenti di confronto
+- [`rust/`](rust/README.it.md) — il port in C++ portato in Rust, per imparare: il gioco su SDL3, `game_trace`, verificato contro il port in C++
 - `rom/` — mettete qui il vostro dump della ROM (non incluso)
 
 ## Avvertenza

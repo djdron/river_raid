@@ -19,6 +19,7 @@ wszystkich wrogów na ekranie.
 - `tools/` — deasembler, skrypty sprawdzające
 - `oracle/` — przebieg wzorcowy na libatari800 (ślady RAM i POKEY klatka po klatce)
 - [`port/`](port/README.pl.md) — port na C++: gra (`river_raid`), przeglądarka rzeki, narzędzia porównawcze
+- [`rust/`](rust/README.pl.md) — port na C++ przeniesiony do Rusta w celach edukacyjnych: gra na SDL3, `game_trace`, porównanie z portem na C++
 - `rom/` — tu połóż własny zrzut ROM (nie jest dołączony)
 
 ## Zastrzeżenie

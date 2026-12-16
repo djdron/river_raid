@@ -19,6 +19,7 @@ enemigos de la pantalla.
 - `tools/` — desensamblador, scripts de verificación
 - `oracle/` — ejecución de referencia sobre libatari800 (trazas de RAM y POKEY fotograma a fotograma)
 - [`port/`](port/README.es.md) — el port a C++: el juego (`river_raid`), el visor del río, herramientas de comparación
+- [`rust/`](rust/README.es.md) — el port a C++ llevado a Rust, para aprender: el juego sobre SDL3, `game_trace`, comprobado contra el port a C++
 - `rom/` — ponga aquí su propio volcado de la ROM (no incluido)
 
 ## Aviso

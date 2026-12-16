@@ -19,6 +19,7 @@ Gegner auf dem Bildschirm zeigt.
 - `tools/` — Disassembler, Prüfskripte
 - `oracle/` — Referenzlauf auf libatari800 (RAM- und POKEY-Traces Bild für Bild)
 - [`port/`](port/README.de.md) — die C++-Portierung: das Spiel (`river_raid`), der Fluss-Betrachter, Prüfwerkzeuge
+- [`rust/`](rust/README.de.md) — die C++-Portierung nach Rust übertragen, zum Lernen: das Spiel auf SDL3, `game_trace`, mit der C++-Portierung abgeglichen
 - `rom/` — hier Ihr eigenes ROM-Abbild ablegen (nicht enthalten)
 
 ## Hinweis

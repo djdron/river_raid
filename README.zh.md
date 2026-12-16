@@ -15,6 +15,7 @@
 - `tools/` — 反汇编器、校验脚本
 - `oracle/` — 基于 libatari800 的参考运行（逐帧的 RAM 和 POKEY 记录）
 - [`port/`](port/README.zh.md) — C++ 移植：游戏（`river_raid`）、河流查看器、比对工具
+- [`rust/`](rust/README.zh.md) — 把 C++ 移植搬到 Rust，用于学习：基于 SDL3 的游戏、`game_trace`，与 C++ 移植对照校验
 - `rom/` — 把你自己的 ROM 转储放在这里（不包含在仓库中）
 
 ## 声明

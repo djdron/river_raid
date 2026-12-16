@@ -18,6 +18,7 @@ and bridges are placed, why it gets harder, and how one sprite shows every enemy
 - `tools/` — disassembler, verification scripts
 - `oracle/` — reference runner on libatari800 (frame-by-frame RAM / POKEY traces)
 - [`port/`](port/README.md) — C++ port: the game (`river_raid`), the river viewer, check tools
+- [`rust/`](rust/README.md) — the C++ port carried over to Rust, for learning: the game on SDL3, `game_trace`, checked against the C++ port
 - `rom/` — put your own ROM dump here (not included)
 
 ## Disclaimer
