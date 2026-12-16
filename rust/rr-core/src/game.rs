@@ -911,16 +911,12 @@ impl<'r> Game<'r> {
 			let m = &mut self.st.matsh;
 			m.bridges = Bcd::new([table(0x61), table(0x62)]);
 			m.score = Bcd::new([table(0x63), table(0x64), table(0x65)]);
-			for i in 0..4 {
-				self.world.gen.s.checkpoint[i] = table(0x66 + i as i32);
-			}
+			self.world.gen.s.checkpoint = std::array::from_fn(|i| table(0x66 + i as i32));
 			m.lives = table(0x6A);
 			m.other.level = table(0x6B);
 			m.other.bridges = Bcd::new([table(0x6C), table(0x6D)]);
 			m.other.score = Bcd::new([table(0x6E), table(0x6F), table(0x70)]);
-			for i in 0..4 {
-				m.other.checkpoint[i] = table(0x71 + i as i32);
-			}
+			m.other.checkpoint = std::array::from_fn(|i| table(0x71 + i as i32));
 			m.other.lives = table(0x75);
 			self.st.plane.state = table(0x76);
 		}

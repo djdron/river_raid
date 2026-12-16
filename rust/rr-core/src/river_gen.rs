@@ -270,20 +270,19 @@ impl RiverGen {
 			self.s.sections_left = SECTIONS_PER_BRIDGE;
 		}
 		self.step_lfsr();
-		let island_target;
-		if self.s.sections_left == 1 {
+		let island_target = if self.s.sections_left == 1 {
 			let s = &mut self.s;
 			s.island_flags = 0;
 			s.section_width = 0x0D;
 			if s.level & 1 != 0 {
 				s.corridor = lo(s.corridor as i32 - 1); // 0 -> $FF: bit 7 is the corridor
 			}
-			island_target = 0x36;
+			0x36
 		} else {
 			let width = if self.s.level & 1 != 0 { 7 } else { self.choose_section_width() };
 			self.s.section_width = width;
-			island_target = lo((width as i32) << 2);
-		}
+			lo((width as i32) << 2)
+		};
 		let s = &mut self.s;
 		s.blocks_left = 2;
 		s.island_target_width = island_target;
@@ -633,11 +632,8 @@ impl RiverGen {
 
 	/// The cartridge's starts.
 	pub fn starts_from_rom(&mut self, rom: &Rom) {
-		for n in 0..4 {
-			let st = &mut self.starts[n];
-			for i in 0..4 {
-				st.checkpoint[i] = rom.start_checkpoint(n as i32, i as i32);
-			}
+		for (n, st) in self.starts.iter_mut().enumerate() {
+			st.checkpoint = std::array::from_fn(|i| rom.start_checkpoint(n as i32, i as i32));
 			st.level = rom.start_level(n as i32);
 			let bcd = rom.start_bridges(n as i32);
 			st.bridge = (bcd >> 4) as i32 * 10 + (bcd & 0x0F) as i32;

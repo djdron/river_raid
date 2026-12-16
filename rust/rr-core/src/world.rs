@@ -67,11 +67,10 @@ impl World {
 		let mut run = World::new(rom);
 		run.gen.s.depot_level_limit = 0x2E;
 		run.gen.s.checkpoint = starts[0].checkpoint;
-		for i in 0..3 {
-			if seed == 0 {
-				break;
+		if seed != 0 {
+			for (i, c) in run.gen.s.checkpoint.iter_mut().take(3).enumerate() {
+				*c = (seed >> (8 * i)) as u8;
 			}
-			run.gen.s.checkpoint[i] = (seed >> (8 * i)) as u8;
 		}
 		run.gen.s.level = starts[0].level;
 		run.restore_checkpoint(rom);

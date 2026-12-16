@@ -117,9 +117,10 @@ impl PokeyRandom {
 				self.next_jump = (self.next_jump + 1) % self.cache.len();
 				let c = &mut self.cache[i];
 				c.steps = steps;
-				for k in 0..5 {
-					for v in 0..(if k < 4 { 16u32 } else { 2 }) {
-						c.nibble[k][v as usize] = Self::advance(v << (4 * k), steps);
+				// (the fifth nibble is bit 16 alone: values 0 and 1)
+				for (k, nibble) in c.nibble.iter_mut().enumerate() {
+					for (v, out) in nibble.iter_mut().enumerate().take(if k < 4 { 16 } else { 2 }) {
+						*out = Self::advance((v as u32) << (4 * k), steps);
 					}
 				}
 				i

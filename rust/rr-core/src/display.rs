@@ -321,8 +321,7 @@ impl Game<'_> {
 		// and at its end.
 		let mut rows = std::mem::take(&mut self.obj_rows);
 		rows.clear();
-		for n in objs.first_slot as usize..SLOTS {
-			let sl = &objs.slot[n];
+		for (n, sl) in objs.slot.iter().enumerate().skip(objs.first_slot as usize) {
 			let start = (sl.y as i32).max(0x5D);
 			let row = lo(sl.y as i32 + rom.object_height(sl.ty) as i32 - start) as i32;
 			if row >= 0x80 {
