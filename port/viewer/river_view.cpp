@@ -639,6 +639,8 @@ int main(int argc, char **argv) {
 	long back = 0;         // look-back in lines
 	uint64_t last = host::Host::ticksNs();
 	std::string title;
+	uint64_t lastPass = last;
+	bool presentWaited = false;   // the last present() waited for the display's refresh
 
 	if (shotPath)
 		for (long f = 0; f < shotFrame; f++) attract.frame();
@@ -704,8 +706,26 @@ int main(int argc, char **argv) {
 		const uint64_t now = host::Host::ticksNs();
 		const double dt = std::min(double(now - last) / 1e9, 0.1);
 		last = now;
+		// The pace of the game's own (host::paceFor): on a display whose rate is a multiple of the
+		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
+		// number of refreshes, and the refreshes pace the loop when present() waits for them.
+		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
+		const bool vsyncPaced = pace.refreshesPerFrame && presentWaited;
+		if (!vsyncPaced && !shotPath) {
+			// no wait in present() (a window on some systems, no vsync): about one pass per frame
+			const uint64_t frameNs = uint64_t(1e9 / pace.rate);
+			const uint64_t spent = host::Host::ticksNs() - lastPass;
+			if (spent < frameNs) host::Host::delayNs(frameNs - spent);
+		}
+		lastPass = host::Host::ticksNs();
 		if (!paused && !shotPath) {
-			pending += kSpeeds[speedIndex] * dt * tv.frameRate();
+			pending += kSpeeds[speedIndex] * dt * pace.rate;
+			if (vsyncPaced && kSpeeds[speedIndex] != 0) {
+				// one pass a refresh: small timing jitter rounded to whole refreshes' worth of frames
+				const double step = std::fabs(kSpeeds[speedIndex]) / pace.refreshesPerFrame;
+				const double steps = std::round(pending / step);
+				if (std::fabs(pending - steps * step) < step / 4) pending = steps * step;
+			}
 			// sound: at x1 frame by frame; faster or slower, for the real time from the registers of
 			// the frame shown (the engine follows the speed). Backwards the same, after draw(),
 			// which sets the registers of the frame shown: the frames come in reverse order, so it
@@ -749,7 +769,10 @@ int main(int argc, char **argv) {
 			window.savePicture(shotPath);
 		}
 		if (shotPath) running = false;
+		const uint64_t t1 = host::Host::ticksNs();
 		window.present();
+		const double refresh = window.refreshRate();
+		presentWaited = refresh > 0 && double(host::Host::ticksNs() - t1) > 0.25e9 / refresh;
 
 		char buf[256];
 		const long shown = attract.lines() - 1 - back;

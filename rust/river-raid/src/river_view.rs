@@ -755,6 +755,8 @@ fn main() {
 	let mut back: i64 = 0; // look-back in lines
 	let mut last = Instant::now();
 	let mut title = String::new();
+	let mut last_pass = last;
+	let mut present_waited = false; // the last present() waited for the display's refresh
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail(TITLE, &e.to_string()));
 
 	if shot_path.is_some() {
@@ -867,8 +869,30 @@ fn main() {
 		let dt = (now - last).as_secs_f64().min(0.1);
 		last = now;
 		let v = SPEEDS[speed];
+		// The pace of the game's own (pace_for): on a display whose rate is a multiple of the
+		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
+		// number of refreshes, and the refreshes pace the loop when present() waits for them.
+		let pace = pace_for(refresh_rate(canvas.window()), tv.frame_rate());
+		let vsync_paced = pace.refreshes_per_frame > 0 && present_waited;
+		if !vsync_paced && shot_path.is_none() {
+			// no wait in present() (a window on some systems, no vsync): about one pass per frame
+			let frame = Duration::from_secs_f64(1.0 / pace.rate);
+			let spent = last_pass.elapsed();
+			if spent < frame {
+				std::thread::sleep(frame - spent);
+			}
+		}
+		last_pass = Instant::now();
 		if !paused && shot_path.is_none() {
-			pending += v * dt * tv.frame_rate();
+			pending += v * dt * pace.rate;
+			if vsync_paced && v != 0.0 {
+				// one pass a refresh: small timing jitter rounded to whole refreshes' worth of frames
+				let step = v.abs() / pace.refreshes_per_frame as f64;
+				let steps = (pending / step).round();
+				if (pending - steps * step).abs() < step / 4.0 {
+					pending = steps * step;
+				}
+			}
 			// sound: at x1 frame by frame; faster or slower, for the real time from the registers of
 			// the frame shown (the engine follows the speed); backwards the same, after draw(),
 			// which sets the registers of the frame shown, so it sounds played backwards
@@ -928,12 +952,8 @@ fn main() {
 		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		let t = Instant::now();
 		canvas.present();
-		// where present() does not wait for the refresh (a window on some systems): about 60
-		// pictures a second all the same
-		let spent = t.elapsed() + now.elapsed();
-		if t.elapsed() < Duration::from_millis(2) && spent < Duration::from_micros(16_000) {
-			std::thread::sleep(Duration::from_micros(16_000) - spent);
-		}
+		let refresh = refresh_rate(canvas.window());
+		present_waited = refresh > 0.0 && t.elapsed().as_secs_f64() > 0.25 / refresh;
 
 		// the newest bridge at the top of the screen or below it: the one on screen, or the one
 		// last passed

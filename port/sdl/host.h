@@ -9,6 +9,7 @@
 // they are connected.
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -119,5 +120,27 @@ private:
 	struct Impl;
 	std::unique_ptr<Impl> impl_;
 };
+
+// Frames per second and how many display refreshes show one frame, for a program running at
+// the Atari's rate (the game, the viewer): on a display whose refresh rate is a multiple of the
+// Atari's (60, 120 Hz... for NTSC's 59.92; 50, 100 Hz... for PAL's 49.86) exactly that rate
+// divided by the multiple, so that every frame stays on screen the same number of refreshes;
+// otherwise the Atari's own rate (frameRate).
+struct Pace {
+	double rate = 0;
+	int refreshesPerFrame = 0;   // 0: not locked to the display
+};
+inline Pace paceFor(double refreshRate, double frameRate) {
+	Pace p;
+	p.rate = frameRate;
+	if (refreshRate <= 0) return p;
+	const int n = int(refreshRate / frameRate + 0.5);
+	if (n >= 1 && std::abs(refreshRate / n - frameRate) < frameRate * 0.01) {
+		p.rate = refreshRate / n;
+		p.refreshesPerFrame = n;
+	}
+	return p;
+}
+
 
 }  // namespace host

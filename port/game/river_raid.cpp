@@ -79,21 +79,6 @@ constexpr int kScale = 6;               // initial window scale (less if the scr
 // for PAL's 49.86) the game runs at exactly that rate divided by the multiple, so that every
 // frame stays on screen the same number of refreshes (at 59.92 against 60 Hz, one frame in 750
 // would be shown twice); otherwise at the Atari's own rate (frameRate).
-struct Pace {
-	double rate = 0;
-	int refreshesPerFrame = 0;   // 0: not locked to the display
-};
-Pace paceFor(double refreshRate, double frameRate) {
-	Pace p;
-	p.rate = frameRate;
-	if (refreshRate <= 0) return p;
-	const int n = int(refreshRate / frameRate + 0.5);
-	if (n >= 1 && std::abs(refreshRate / n - frameRate) < frameRate * 0.01) {
-		p.rate = refreshRate / n;
-		p.refreshesPerFrame = n;
-	}
-	return p;
-}
 constexpr int kSampleRate = 48000;
 
 // The Atari with the River Raid cartridge: the game, its random counter and sound chip, and
@@ -403,7 +388,7 @@ int main(int argc, char **argv) {
 		if (fullscreenRate() > 0)
 			std::fprintf(stderr, "full screen at %.0f Hz: %s\n", fullscreenRate(), rateSet
 				? "an exclusive mode at about that rate or a multiple" : "no mode at about that rate or a multiple, the desktop as it is");
-		const Pace pace = paceFor(displayRate(), tv.frameRate());
+		const host::Pace pace = host::paceFor(displayRate(), tv.frameRate());
 		std::fprintf(stderr, "%s, display %.2f Hz, game %.3f frames/s%s\n", window.info().c_str(), displayRate(),
 			pace.rate, pace.refreshesPerFrame ? " (locked to the display)" : "");
 	}
@@ -549,7 +534,7 @@ int main(int argc, char **argv) {
 		const double dt = std::min(double(now - last) / 1e9, 0.1);
 		last = now;
 		if (!shotPath) {
-			const Pace pace = paceFor(displayRate(), tv.frameRate());
+			const host::Pace pace = host::paceFor(displayRate(), tv.frameRate());
 			pending += dt * pace.rate;
 			const bool vsyncPaced = pace.refreshesPerFrame && presentWaited;
 			if (vsyncPaced) {
@@ -588,7 +573,7 @@ int main(int argc, char **argv) {
 			const double target = kSampleRate * 0.05;
 			const double queued = double(window.queuedSound());
 			const double correction = 1 + 0.005 * std::clamp((target - queued) / target, -1.0, 1.0);
-			atari->setSoundRate(kSampleRate * tv.frameRate() / paceFor(displayRate(), tv.frameRate()).rate * correction);
+			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(displayRate(), tv.frameRate()).rate * correction);
 		}
 		samples.clear();
 
