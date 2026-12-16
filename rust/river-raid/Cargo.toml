@@ -4,12 +4,21 @@ version = "0.1.0"
 edition = "2021"
 description = "River Raid on the desktop, on SDL3: the Rust port of port/game/river_raid.cpp"
 license = "MIT"
+build = "build.rs"
+
+# what the game and the river viewer share (port/sdl/host_sdl3.cpp)
+[lib]
+name = "rr_host"
+path = "src/host.rs"
 
 [[bin]]
 name = "river_raid"
 path = "src/main.rs"
 
-build = "build.rs"
+# the river viewer (port/viewer/river_view.cpp)
+[[bin]]
+name = "river_view"
+path = "src/river_view.rs"
 
 [features]
 # SDL3 always built from its source (with CMake) and linked in, even where one is installed.

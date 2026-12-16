@@ -1,0 +1,274 @@
+//! What the game and the river viewer share on the desktop (the Rust counterpart of
+//! port/sdl/host_sdl3.cpp): the part of the screen shown, finding the ROM, the window's size,
+//! scaling the picture into it, the display's rate, errors, the console on Windows.
+
+use rr_core::status_bar::{picture_height, PICTURE_LEFT, PICTURE_TOP, PICTURE_WIDTH, SCREEN_HEIGHT};
+use sdl3::pixels::{PixelFormat, PixelFormatEnum};
+use sdl3::render::{FRect, ScaleMode, Texture, TextureCreator, WindowCanvas};
+use sdl3::video::WindowContext;
+
+/// The part of the 384 x 240 screen shown with the border: everything that is ever drawn.
+pub const VIEW_LEFT: usize = 10;
+pub const VIEW_WIDTH: usize = 364;
+pub const VIEW_HEIGHT: usize = SCREEN_HEIGHT;
+pub const SCALE: u32 = 6;
+pub const SAMPLE_RATE: i32 = 48000;
+
+pub fn find_rom(args: &[String]) -> String {
+	let mut i = 1;
+	while i < args.len() {
+		let a = &args[i];
+		if a.starts_with('-') {
+			if ["-os", "-seed", "-bridge", "-random", "-colours", "-palette", "-filter", "-shot"].contains(&a.as_str()) {
+				i += 1;
+			}
+			i += 1;
+			continue;
+		}
+		return a.clone();
+	}
+	// SDL's base path (on macOS in an app bundle its Resources folder, where bundle.sh puts the
+	// ROM), the program's folder, then the current folder and up to 3 above it
+	let mut places: Vec<String> = Vec::new();
+	if let Ok(base) = sdl3::filesystem::get_base_path() {
+		places.push(format!("{}/", base.display().to_string().trim_end_matches(['/', '\\'])));
+	}
+	if let Ok(exe) = std::env::current_exe() {
+		if let Some(dir) = exe.parent() {
+			places.push(format!("{}/", dir.display()));
+		}
+	}
+	let mut up = String::new();
+	for _ in 0..4 {
+		places.push(up.clone());
+		up += "../";
+	}
+	for p in places {
+		let path = format!("{p}rom/River_Raid.rom");
+		if std::path::Path::new(&path).is_file() {
+			return path;
+		}
+	}
+	"rom/River_Raid.rom".into()
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Filter {
+	Sharp,
+	Nearest,
+	Linear,
+}
+pub fn filter_name(f: Filter) -> &'static str {
+	match f {
+		Filter::Sharp => "sharp",
+		Filter::Nearest => "nearest",
+		Filter::Linear => "linear",
+	}
+}
+
+pub fn fail(title: &str, msg: &str) -> ! {
+	eprintln!("{title}: {msg}");
+	let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::ERROR, title, msg, None);
+	std::process::exit(1);
+}
+
+/// In a window: keeps its width and sets its height to the proportions of the part shown.
+pub fn fit_height(window: &mut sdl3::video::Window, v: (usize, usize, usize, usize), aspect: f64) {
+	if window.fullscreen_state() != sdl3::video::FullscreenType::Off {
+		return;
+	}
+	let (w, _) = window.size();
+	let _ = window.set_size(w, (w as f64 * v.3 as f64 / (v.2 as f64 * aspect) + 0.5) as u32);
+	window.sync();
+}
+
+/// Windows: the console of the program that started this one, for -stats' lines (a program with
+/// windows has none of its own).
+#[cfg(windows)]
+pub fn attach_console() {
+	extern "system" {
+		fn AttachConsole(process: u32) -> i32;
+	}
+	const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+	unsafe {
+		AttachConsole(ATTACH_PARENT_PROCESS);
+	}
+}
+#[cfg(not(windows))]
+pub fn attach_console() {}
+
+/// The part of the screen buffer shown: x, y, width, height.
+pub fn view(border: bool, pal: bool) -> (usize, usize, usize, usize) {
+	if border {
+		(0, 0, VIEW_WIDTH, VIEW_HEIGHT)
+	} else {
+		(PICTURE_LEFT - VIEW_LEFT, PICTURE_TOP, PICTURE_WIDTH, picture_height(pal))
+	}
+}
+
+/// The picture into the window: as large as fits with the TV's pixel aspect; Sharp: first by
+/// whole numbers into a texture of its own, then smoothly to fit.
+#[allow(clippy::too_many_arguments)]
+pub fn draw<'t>(
+	canvas: &mut WindowCanvas,
+	creator: &'t TextureCreator<WindowContext>,
+	texture: &mut Texture<'t>,
+	sharp: &mut Option<(Texture<'t>, u32, u32)>,
+	filter: Filter,
+	v: (usize, usize, usize, usize),
+	aspect: f64,
+) {
+	let (out_w, out_h) = canvas.output_size().unwrap_or((1, 1));
+	let image_w = v.2 as f64 * aspect;
+	let scale = (out_w as f64 / image_w).min(out_h as f64 / v.3 as f64);
+	let dst_w = (image_w * scale) as f32;
+	let dst_h = (v.3 as f64 * scale) as f32;
+	let dst = FRect::new((out_w as f32 - dst_w) / 2.0, (out_h as f32 - dst_h) / 2.0, dst_w, dst_h);
+	let src = FRect::new(v.0 as f32, v.1 as f32, v.2 as f32, v.3 as f32);
+	texture.set_scale_mode(if filter == Filter::Linear { ScaleMode::Linear } else { ScaleMode::Nearest });
+	canvas.set_draw_color((0, 0, 0));
+	canvas.clear();
+	if filter == Filter::Sharp {
+		let w = v.2 as u32 * ((dst_w / v.2 as f32) as u32).max(1);
+		let h = v.3 as u32 * ((dst_h / v.3 as f32) as u32).max(1);
+		if sharp.as_ref().is_none_or(|s| s.1 != w || s.2 != h) {
+			*sharp = creator.create_texture_target(PixelFormat::from(PixelFormatEnum::ARGB8888), w, h).ok().map(|mut t| {
+				t.set_scale_mode(ScaleMode::Linear);
+				(t, w, h)
+			});
+		}
+		if let Some((t, _, _)) = sharp.as_mut() {
+			let ok = canvas.with_texture_canvas(t, |c| {
+				let _ = c.copy(texture, src, None);
+			});
+			if ok.is_ok() {
+				let _ = canvas.copy(t, None, dst);
+				return;
+			}
+		}
+	}
+	let _ = canvas.copy(texture, src, dst);
+}
+
+/// Frames of the game per second, and how many display refreshes show one frame (0: not
+/// locked to the display).
+#[derive(Clone, Copy)]
+pub struct Pace {
+	pub rate: f64,
+	pub refreshes_per_frame: i32,
+}
+
+pub fn pace_for(refresh_rate: f64, frame_rate: f64) -> Pace {
+	let mut p = Pace { rate: frame_rate, refreshes_per_frame: 0 };
+	if refresh_rate <= 0.0 {
+		return p;
+	}
+	let n = (refresh_rate / frame_rate + 0.5) as i32;
+	if n >= 1 && (refresh_rate / n as f64 - frame_rate).abs() < frame_rate * 0.01 {
+		p.rate = refresh_rate / n as f64;
+		p.refreshes_per_frame = n;
+	}
+	p
+}
+
+/// The rate of the display the window is on, now (the full screen mode's in full screen).
+pub fn refresh_rate(window: &sdl3::video::Window) -> f64 {
+	// (the crate has the desktop's mode and the window's full screen mode, not the current one)
+	unsafe {
+		let mode = sdl3::sys::video::SDL_GetCurrentDisplayMode(sdl3::sys::video::SDL_GetDisplayForWindow(window.raw()));
+		if mode.is_null() {
+			return 0.0;
+		}
+		let m = &*mode;
+		if m.refresh_rate_numerator > 0 && m.refresh_rate_denominator > 0 {
+			m.refresh_rate_numerator as f64 / m.refresh_rate_denominator as f64
+		} else {
+			m.refresh_rate as f64
+		}
+	}
+}
+
+/// The full screen mode: the desktop's resolution at about `hz` or a multiple of it, the rate
+/// nearest the desktop's; hz 0 (or no such mode): the desktop as it is. True if found.
+pub fn set_refresh_rate(window: &mut sdl3::video::Window, hz: f64) -> bool {
+	let mut found = None;
+	if hz > 0.0 {
+		if let Ok(display) = window.get_display() {
+			if let (Ok(desktop), Ok(modes)) = (display.get_mode(), display.get_fullscreen_modes()) {
+				for m in modes {
+					let rate = m.refresh_rate as f64;
+					let k = (rate / hz + 0.5) as i32;
+					let same_size = m.w == desktop.w && m.h == desktop.h && m.pixel_density == desktop.pixel_density;
+					let fits = same_size && k >= 1 && (rate / k as f64 - hz).abs() < 0.5;
+					let nearer = |f: &sdl3::video::DisplayMode| {
+						(rate - desktop.refresh_rate as f64).abs() < (f.refresh_rate as f64 - desktop.refresh_rate as f64).abs()
+					};
+					if fits && found.as_ref().is_none_or(nearer) {
+						found = Some(m);
+					}
+				}
+			}
+		}
+	}
+	let ok = found.is_some();
+	window.set_display_mode(found).is_ok() && ok
+}
+
+/// The Atari's screen (384 x 240 colour codes) into the texture, in the palette's colours.
+pub fn show_screen(screen: &rr_core::status_bar::Screen, palette: &[u32; 256], pixels: &mut [u32], texture: &mut Texture) {
+	for (y, row) in screen.iter().enumerate().take(VIEW_HEIGHT) {
+		for (x, &c) in row[VIEW_LEFT..VIEW_LEFT + VIEW_WIDTH].iter().enumerate() {
+			pixels[y * VIEW_WIDTH + x] = palette[c as usize];
+		}
+	}
+	let bytes: Vec<u8> = pixels.iter().flat_map(|p| p.to_ne_bytes()).collect();
+	let _ = texture.update(sdl3::rect::Rect::new(0, 0, VIEW_WIDTH as u32, VIEW_HEIGHT as u32), &bytes, VIEW_WIDTH * 4);
+}
+
+/// The 256 colours of the Atari as ARGB.
+pub fn make_palette(pal_colours: bool, model: rr_core::palette::PaletteModel) -> [u32; 256] {
+	std::array::from_fn(|c| {
+		let rgb = rr_core::palette::atari_rgb(c as u8, pal_colours, model);
+		0xFF00_0000 | (rgb[0] as u32) << 16 | (rgb[1] as u32) << 8 | rgb[2] as u32
+	})
+}
+
+/// The window, as the C++ host opens it: the part shown at SCALE, but no larger than 90% of
+/// the screen's usable area (for the whole picture, so showing it later still fits). High pixel
+/// density: on macOS (and Wayland) the window gets the display's native pixels, not its size in
+/// points scaled up by the system; on Windows (and X11) the window's size is in pixels already,
+/// SDL making the program DPI aware. draw() scales to the output in pixels.
+pub fn open_window(
+	video: &sdl3::VideoSubsystem,
+	title: &str,
+	v: (usize, usize, usize, usize),
+	aspect: f64,
+) -> Result<sdl3::video::Window, String> {
+	let mut s = SCALE as f64;
+	if let Ok(area) = video.get_primary_display().and_then(|d| d.get_usable_bounds()) {
+		if area.w > 0 && area.h > 0 {
+			s = s.min(0.9 * area.w as f64 / (VIEW_WIDTH as f64 * aspect)).min(0.9 * area.h as f64 / VIEW_HEIGHT as f64);
+		}
+	}
+	let w = (v.2 as f64 * s * aspect + 0.5) as u32;
+	let h = (v.3 as f64 * s + 0.5) as u32;
+	video.window(title, w, h).resizable().high_pixel_density().build().map_err(|e| e.to_string())
+}
+
+/// Vsync on: present() waits for the display's refresh where it can. True if set.
+pub fn set_vsync(canvas: &WindowCanvas) -> bool {
+	unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) }
+}
+
+/// The picture in the window into a BMP file.
+pub fn save_picture(canvas: &WindowCanvas, path: &str) -> Result<(), String> {
+	let (w, h) = canvas.output_size().map_err(|e| e.to_string())?;
+	let surface = canvas.read_pixels(sdl3::rect::Rect::new(0, 0, w, h)).map_err(|e| e.to_string())?;
+	// (SDL_SaveBMP itself: the crate's save_bmp turns its result round)
+	let c_path = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+	if unsafe { sdl3::sys::surface::SDL_SaveBMP(surface.raw(), c_path.as_ptr()) } {
+		Ok(())
+	} else {
+		Err(sdl3::get_error().to_string())
+	}
+}

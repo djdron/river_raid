@@ -214,7 +214,64 @@ pub struct Game<'r> {
 	pub after_line: Option<AfterLine<'r>>,
 }
 
+/// What Game::skip_frame changes: the river and the counters (for the river viewer's anchors).
+#[derive(Clone, Copy, Debug)]
+pub struct SkipState {
+	pub world: WorldState,
+	pub frame_count: u8,
+	pub attract_flags: u8,
+	pub attract_timer: u8,
+	pub scroll_frac: u8,
+	pub logo_shown: u8,
+	pub scroller: Scroller,
+}
+
+/// A copy of the game, all but after_line (a closure belongs to its owner): the river viewer's
+/// snapshots (C++ copies Game whole, its std::function with it).
+impl<'r> Clone for Game<'r> {
+	fn clone(&self) -> Self {
+		Game {
+			rom: self.rom,
+			world: self.world.clone(),
+			river: self.river.clone(),
+			st: self.st,
+			obj_rows: self.obj_rows.clone(),
+			pal: self.pal,
+			resume: self.resume,
+			busy: self.busy,
+			game_over_text: self.game_over_text,
+			vbi_sees_before_game_over: self.vbi_sees_before_game_over,
+			before_game_over: self.before_game_over,
+			attract_sound: self.attract_sound,
+			after_line: None,
+		}
+	}
+}
+
 impl<'r> Game<'r> {
+	pub fn skip_state(&self) -> SkipState {
+		let c = &self.st.console;
+		SkipState {
+			world: self.world.state(),
+			frame_count: c.frame_count,
+			attract_flags: c.attract_flags,
+			attract_timer: c.attract_timer,
+			scroll_frac: self.st.scroll_frac,
+			logo_shown: self.st.logo_shown,
+			scroller: self.st.scroller,
+		}
+	}
+	pub fn set_skip_state(&mut self, s: &SkipState) {
+		self.world.set_state(&s.world);
+		let c = &mut self.st.console;
+		c.frame_count = s.frame_count;
+		c.attract_flags = s.attract_flags;
+		c.attract_timer = s.attract_timer;
+		self.st.scroll_frac = s.scroll_frac;
+		self.st.logo_shown = s.logo_shown;
+		self.st.scroller = s.scroller;
+	}
+
 	pub fn new(rom: &'r Rom) -> Self {
 		Game {
 			rom,

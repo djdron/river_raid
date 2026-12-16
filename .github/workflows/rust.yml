@@ -62,6 +62,8 @@ jobs:
           path: |
             rust/target/release/river_raid
             rust/target/release/river_raid.exe
+            rust/target/release/river_view
+            rust/target/release/river_view.exe
             rust/target/release/game_trace
             rust/target/release/game_trace.exe
             rust/target/release/river_raid-macos.zip
