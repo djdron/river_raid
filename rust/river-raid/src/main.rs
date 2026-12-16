@@ -499,10 +499,8 @@ fn set_refresh_rate(window: &mut sdl3::video::Window, hz: f64) -> bool {
 				for m in modes {
 					let rate = m.refresh_rate as f64;
 					let k = (rate / hz + 0.5) as i32;
-					let fits = m.w == desktop.w
-						&& m.h == desktop.h
-						&& m.pixel_density == desktop.pixel_density
-						&& k >= 1 && (rate / k as f64 - hz).abs() < 0.5;
+					let same_size = m.w == desktop.w && m.h == desktop.h && m.pixel_density == desktop.pixel_density;
+					let fits = same_size && k >= 1 && (rate / k as f64 - hz).abs() < 0.5;
 					let nearer = |f: &sdl3::video::DisplayMode| {
 						(rate - desktop.refresh_rate as f64).abs() < (f.refresh_rate as f64 - desktop.refresh_rate as f64).abs()
 					};
