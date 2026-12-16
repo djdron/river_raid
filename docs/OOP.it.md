@@ -14,11 +14,12 @@ riscrittura dello stesso gioco, non un gioco nuovo.
 ## Le regole
 
 - **Lo stesso gioco.** A ogni fotogramma lo stesso stato, gli stessi registri del suono, la
-  stessa immagine del commit di `REFERENCE` (fino al passo 31 il riferimento era `dli_removed`). Niente float:
-  posizioni, velocità, carburante e timer restano byte che si avvolgono, con i loro byte di
-  frazione; punti, ponti e record restano in BCD. Restano anche le stranezze: l'ordine delle
-  cose in un fotogramma, gli slot e il loro ordine, un oggetto che si trasforma in un altro,
-  quante volte e quando si legge RANDOM, i fotogrammi del reset, lo scambio dei due giocatori.
+  stessa immagine del commit di `REFERENCE` (fino al passo 31 il riferimento era `dli_removed`).
+  Niente float: posizioni, velocità, carburante e timer restano byte che si avvolgono, con i
+  loro byte di frazione; punti, ponti e record restano in BCD. Restano anche le stranezze:
+  l'ordine delle cose in un fotogramma, gli slot e il loro ordine, un oggetto che si trasforma
+  in un altro, quante volte e quando si legge RANDOM, i fotogrammi del reset, lo scambio dei due
+  giocatori.
 - **Verificato dopo ogni passo** con `tools/trace/compare.sh` (sotto): tutte le partite uguali,
   altrimenti il passo non è fatto.
 - **Una cosa alla volta**, ognuna con il suo commit: un nuovo tipo o una nuova classe prima
