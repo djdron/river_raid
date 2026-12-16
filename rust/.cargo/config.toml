@@ -1,4 +1,0 @@
-# SDL3 built from its source (river-raid's feature build-from-source): its settings
-# (sdl3_build.cmake). An environment variable CMAKE_TOOLCHAIN_FILE of your own takes precedence.
-[env]
-CMAKE_TOOLCHAIN_FILE = { value = "sdl3_build.cmake", relative = true }

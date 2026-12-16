@@ -1,7 +1,7 @@
 # The Rust port (rust/): builds it, runs clippy and the tests that need no ROM, on Linux,
-# Windows and macOS. The desktop game is built with SDL3 from its source (feature
-# build-from-source, with the settings in rust/sdl3_build.cmake); the trace against the C++ port (rust/check.sh) needs the ROM, so it is
-# run locally.
+# Windows and macOS. No SDL3 is installed on the runners, so the desktop game builds it from
+# its source (river-raid/build.rs). The trace against the C++ port (rust/check.sh) needs the
+# ROM, so it is run locally.
 name: Rust
 
 on:
@@ -38,9 +38,9 @@ jobs:
         if: runner.os == 'Linux'
         run: cargo fmt --check
       - name: Build
-        run: cargo build --release --features river-raid/build-from-source
+        run: cargo build --release
       - name: Clippy
-        run: cargo clippy --release --all-targets --features river-raid/build-from-source -- -D warnings
+        run: cargo clippy --release --all-targets -- -D warnings
       - name: Tests
         run: cargo test --release -p rr-core
       - uses: actions/upload-artifact@v4

@@ -9,7 +9,7 @@ Port w C++ z gałęzi `oop` (`port/src`, `port/game/river_raid.cpp`) przeniesion
 ## Układ
 - `rr-core`: gra, bez zależności. Jeden moduł na każdy plik C++, pod tymi samymi nazwami (`river_gen.rs` to `river_gen.h/.cpp`, `objects.rs` to `objects.h/.cpp`...); `Game` jest podzielona jak w C++ (`game.rs` to `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` to `display.cpp`). Nie przeniesiono mapy RAM oryginału (`ram_map`, `game_ram.cpp`), z której korzystają tylko porównania z oryginałem. Czcionka AltirraOS jest brana z `port/src/os_font.cpp` przy budowaniu (`build.rs`), więc jej kopia jest jedna.
 - `rr-trace`: `game_trace`, piszący ten sam wiersz na klatkę co `port/tools/game_trace.cpp`.
-- `river-raid`: gra na desktop na SDL3 (crate `sdl3`), z opcjami i sterowaniem gry w C++. Tak jak tam, na ekranie o częstotliwości będącej wielokrotnością częstotliwości Atari gra idzie z tą częstotliwością podzieloną przez krotność (każda klatka tyle samo odświeżeń), a dźwięk jest do niej przeliczany; są też `-fullscreen_exclusive`, `-stats` i `-shot`.
+- `river-raid`: gra na desktop na SDL3 (crate `sdl3`), z opcjami i sterowaniem gry w C++. Tak jak tam, na ekranie o częstotliwości będącej wielokrotnością częstotliwości Atari gra idzie z tą częstotliwością podzieloną przez krotność (każda klatka tyle samo odświeżeń), a dźwięk jest do niej przeliczany; są też `-fullscreen_exclusive`, `-stats` i `-shot`. SDL3 jest szukany jak w budowaniu C++ (`river-raid/build.rs`): zainstalowany (pkg-config; na Windows `SDL3.lib` w `SDL3_LIB_DIR` lub `LIB`, a `SDL3.dll` obok programu), a jeśli go nie ma — budowany raz ze źródeł i dołączany statycznie.
 
 ## Jak C++ stał się Rustem
 - Bajty pozostają `u8` i przekręcają się jak w C++: każde przekręcenie zamierzone przez grę jest tam i tu zapisane przez `lo()` (`fixed.rs`); sprawdzanie przepełnień Rusta w wersji debug znajdzie każde inne.
@@ -21,8 +21,8 @@ Port w C++ z gałęzi `oop` (`port/src`, `port/game/river_raid.cpp`) przeniesion
 ## Budowanie
 ```
 cd rust
-cargo build --release                                       # z zainstalowanym SDL3
-cargo build --release --features river-raid/build-from-source   # SDL3 budowany ze źródeł (potrzebny CMake)
+cargo build --release                                            # zainstalowany SDL3, a jeśli go nie ma — SDL3 ze źródeł (potrzebny CMake)
+cargo build --release --features river-raid/build-from-source    # SDL3 ze źródeł, nawet jeśli jest zainstalowany
 target/release/river_raid ../rom/River_Raid.rom
 ```
 

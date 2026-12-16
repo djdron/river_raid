@@ -9,7 +9,7 @@ El port en C++ de la rama `oop` (`port/src`, `port/game/river_raid.cpp`) llevado
 ## Estructura
 - `rr-core`: el juego, sin dependencias. Un módulo por cada archivo de C++, con los mismos nombres (`river_gen.rs` es `river_gen.h/.cpp`, `objects.rs` es `objects.h/.cpp`...); `Game` está dividida como en C++ (`game.rs` contiene `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` es `display.cpp`). No se ha llevado: el mapa de la RAM del original (`ram_map`, `game_ram.cpp`), que solo usan las comprobaciones contra el original. La fuente de AltirraOS se toma de `port/src/os_font.cpp` al compilar (`build.rs`), así que hay una sola copia.
 - `rr-trace`: `game_trace`, que escribe la misma línea por fotograma que `port/tools/game_trace.cpp`.
-- `river-raid`: el juego de escritorio sobre SDL3 (crate `sdl3`), con las opciones y los controles del juego en C++. Como allí, en una pantalla cuya frecuencia es múltiplo de la del Atari el juego va a esa frecuencia dividida por el múltiplo (cada fotograma en pantalla el mismo número de refrescos), con el sonido remuestreado; también están `-fullscreen_exclusive`, `-stats` y `-shot`.
+- `river-raid`: el juego de escritorio sobre SDL3 (crate `sdl3`), con las opciones y los controles del juego en C++. Como allí, en una pantalla cuya frecuencia es múltiplo de la del Atari el juego va a esa frecuencia dividida por el múltiplo (cada fotograma en pantalla el mismo número de refrescos), con el sonido remuestreado; también están `-fullscreen_exclusive`, `-stats` y `-shot`. SDL3 se busca como en la compilación de C++ (`river-raid/build.rs`): uno instalado (pkg-config; en Windows `SDL3.lib` en `SDL3_LIB_DIR` o `LIB`, con `SDL3.dll` junto al programa), y si no lo hay, se compila una vez desde sus fuentes y se enlaza estáticamente.
 
 ## Cómo el C++ se convirtió en Rust
 - Los bytes siguen siendo `u8` y dan la vuelta como en C++: cada vuelta que el juego busca está escrita con `lo()` allí y aquí (`fixed.rs`); las comprobaciones de desbordamiento de Rust en la compilación de depuración encuentran cualquier otra.
@@ -21,8 +21,8 @@ El port en C++ de la rama `oop` (`port/src`, `port/game/river_raid.cpp`) llevado
 ## Compilación
 ```
 cd rust
-cargo build --release                                       # con SDL3 instalado
-cargo build --release --features river-raid/build-from-source   # SDL3 compilado desde sus fuentes (necesita CMake)
+cargo build --release                                            # un SDL3 instalado, o si no lo hay, SDL3 compilado desde sus fuentes (necesita CMake)
+cargo build --release --features river-raid/build-from-source    # SDL3 desde sus fuentes aunque haya uno instalado
 target/release/river_raid ../rom/River_Raid.rom
 ```
 

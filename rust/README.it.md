@@ -9,7 +9,7 @@ Il port in C++ del ramo `oop` (`port/src`, `port/game/river_raid.cpp`) portato i
 ## Struttura
 - `rr-core`: il gioco, senza dipendenze. Un modulo per ogni file C++, con gli stessi nomi (`river_gen.rs` è `river_gen.h/.cpp`, `objects.rs` è `objects.h/.cpp`...); `Game` è divisa come in C++ (`game.rs` contiene `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` è `display.cpp`). Non portata: la mappa della RAM dell'originale (`ram_map`, `game_ram.cpp`), usata solo dalle verifiche contro l'originale. Il font di AltirraOS è preso da `port/src/os_font.cpp` in compilazione (`build.rs`), quindi ce n'è una sola copia.
 - `rr-trace`: `game_trace`, che scrive la stessa riga per fotogramma di `port/tools/game_trace.cpp`.
-- `river-raid`: il gioco per desktop su SDL3 (crate `sdl3`), con le opzioni e i comandi del gioco in C++. Come lì, su uno schermo con frequenza multipla di quella dell'Atari il gioco va a quella frequenza divisa per il multiplo (ogni fotogramma sullo schermo per lo stesso numero di refresh), con il suono ricampionato; ci sono anche `-fullscreen_exclusive`, `-stats` e `-shot`.
+- `river-raid`: il gioco per desktop su SDL3 (crate `sdl3`), con le opzioni e i comandi del gioco in C++. Come lì, su uno schermo con frequenza multipla di quella dell'Atari il gioco va a quella frequenza divisa per il multiplo (ogni fotogramma sullo schermo per lo stesso numero di refresh), con il suono ricampionato; ci sono anche `-fullscreen_exclusive`, `-stats` e `-shot`. SDL3 è cercato come nella build C++ (`river-raid/build.rs`): uno installato (pkg-config; su Windows `SDL3.lib` in `SDL3_LIB_DIR` o `LIB`, con `SDL3.dll` accanto al programma), altrimenti compilato una volta dai sorgenti e collegato staticamente.
 
 ## Come il C++ è diventato Rust
 - I byte restano `u8` e ricominciano da capo come in C++: ogni giro voluto dal gioco è scritto con `lo()` lì e qui (`fixed.rs`); i controlli di overflow di Rust nella build di debug trovano qualunque altro.
@@ -21,8 +21,8 @@ Il port in C++ del ramo `oop` (`port/src`, `port/game/river_raid.cpp`) portato i
 ## Compilazione
 ```
 cd rust
-cargo build --release                                       # con SDL3 installato
-cargo build --release --features river-raid/build-from-source   # SDL3 compilato dai sorgenti (serve CMake)
+cargo build --release                                            # un SDL3 installato, altrimenti SDL3 compilato dai sorgenti (serve CMake)
+cargo build --release --features river-raid/build-from-source    # SDL3 dai sorgenti anche se ne è installato uno
 target/release/river_raid ../rom/River_Raid.rom
 ```
 

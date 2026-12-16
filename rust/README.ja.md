@@ -9,7 +9,7 @@
 ## 構成
 - `rr-core`：ゲーム本体、依存なし。C++ のファイルごとに同じ名前のモジュールが一つ（`river_gen.rs` は `river_gen.h/.cpp`、`objects.rs` は `objects.h/.cpp`…）。`Game` は C++ と同じように分かれています（`game.rs` は `game.cpp`、`game_plane.cpp`、`game_players.cpp`、`game_reset.cpp`、`game_state.cpp`、`display.rs` は `display.cpp`）。移していないのはオリジナルの RAM マップ（`ram_map`、`game_ram.cpp`）で、オリジナルとの照合にしか使われません。AltirraOS のフォントはビルド時に `port/src/os_font.cpp` から取り出す（`build.rs`）ので、コピーは一つだけです。
 - `rr-trace`：`game_trace`。`port/tools/game_trace.cpp` と同じ行を1フレームごとに書き出します。
-- `river-raid`：SDL3（`sdl3` crate）によるデスクトップ版ゲーム。オプションと操作は C++ 版と同じです。C++ 版と同じく、リフレッシュレートが Atari のレートの整数倍のディスプレイでは、ゲームはそのレートを倍数で割ったレートで動き（各フレームが同じ回数のリフレッシュだけ表示される）、音もそれに合わせてリサンプリングされます。`-fullscreen_exclusive`、`-stats`、`-shot` もあります。
+- `river-raid`：SDL3（`sdl3` crate）によるデスクトップ版ゲーム。オプションと操作は C++ 版と同じです。C++ 版と同じく、リフレッシュレートが Atari のレートの整数倍のディスプレイでは、ゲームはそのレートを倍数で割ったレートで動き（各フレームが同じ回数のリフレッシュだけ表示される）、音もそれに合わせてリサンプリングされます。`-fullscreen_exclusive`、`-stats`、`-shot` もあります。SDL3 は C++ のビルドと同じように探します（`river-raid/build.rs`）：インストール済みのもの（pkg-config。Windows では `SDL3_LIB_DIR` か `LIB` にある `SDL3.lib`、`SDL3.dll` はプログラムの隣に）、なければソースから一度だけビルドして静的にリンクします。
 
 ## C++ がどう Rust になったか
 - バイトは `u8` のままで、C++ と同じように一周します。ゲームが意図する一周はどちらでも `lo()` で書かれています（`fixed.rs`）。それ以外の一周は、Rust のデバッグビルドのオーバーフロー検査が見つけます。
@@ -21,8 +21,8 @@
 ## ビルド
 ```
 cd rust
-cargo build --release                                       # インストール済みの SDL3 で
-cargo build --release --features river-raid/build-from-source   # SDL3 をソースからビルド（CMake が必要）
+cargo build --release                                            # インストール済みの SDL3、なければ SDL3 をソースからビルド（CMake が必要）
+cargo build --release --features river-raid/build-from-source    # インストール済みでも SDL3 をソースからビルド
 target/release/river_raid ../rom/River_Raid.rom
 ```
 

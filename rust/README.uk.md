@@ -9,7 +9,7 @@
 ## Будова
 - `rr-core`: гра, без залежностей. Один модуль на кожен файл C++, під тими самими іменами (`river_gen.rs` — це `river_gen.h/.cpp`, `objects.rs` — `objects.h/.cpp`...); `Game` поділена як у C++ (`game.rs` — це `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` — `display.cpp`). Не перенесена карта RAM оригіналу (`ram_map`, `game_ram.cpp`): нею користуються лише звірки з оригіналом. Шрифт AltirraOS береться з `port/src/os_font.cpp` під час збирання (`build.rs`), тож його копія одна.
 - `rr-trace`: `game_trace`, що пише той самий рядок на кадр, що й `port/tools/game_trace.cpp`.
-- `river-raid`: гра для десктопа на SDL3 (crate `sdl3`), з ключами й керуванням гри на C++. Як і там, на дисплеї з частотою, кратною частоті Atari, гра йде з цією частотою, поділеною на кратність (кожен кадр на екрані однакову кількість оновлень), а звук перераховується під неї; є й `-fullscreen_exclusive`, `-stats`, `-shot`.
+- `river-raid`: гра для десктопа на SDL3 (crate `sdl3`), з ключами й керуванням гри на C++. Як і там, на дисплеї з частотою, кратною частоті Atari, гра йде з цією частотою, поділеною на кратність (кожен кадр на екрані однакову кількість оновлень), а звук перераховується під неї; є й `-fullscreen_exclusive`, `-stats`, `-shot`. SDL3 шукається як у збиранні C++ (`river-raid/build.rs`): установлений (pkg-config; на Windows — `SDL3.lib` у `SDL3_LIB_DIR` або `LIB`, а `SDL3.dll` поруч із програмою), а якщо його немає — збирається з сирців один раз і підключається статично.
 
 ## Як C++ став Rust
 - Байти лишаються `u8` і переповнюються як у C++: кожне переповнення, задумане грою, там і тут записане через `lo()` (`fixed.rs`); перевірки переповнення Rust у налагоджувальному збиранні знайдуть будь-яке інше.
@@ -21,8 +21,8 @@
 ## Збирання
 ```
 cd rust
-cargo build --release                                       # з установленим SDL3
-cargo build --release --features river-raid/build-from-source   # SDL3 збирається з сирців (потрібен CMake)
+cargo build --release                                            # установлений SDL3, а якщо його немає — SDL3 з сирців (потрібен CMake)
+cargo build --release --features river-raid/build-from-source    # SDL3 з сирців, навіть якщо його встановлено
 target/release/river_raid ../rom/River_Raid.rom
 ```
 

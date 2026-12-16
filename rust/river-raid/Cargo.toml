@@ -9,11 +9,22 @@ license = "MIT"
 name = "river_raid"
 path = "src/main.rs"
 
+build = "build.rs"
+
 [features]
-# Builds SDL3 from its source (the sdl3-src crate, with CMake) and links it in, for a machine
-# without SDL3 installed. Without it the installed SDL3 is used.
-build-from-source = ["sdl3/build-from-source-static"]
+# SDL3 always built from its source (with CMake) and linked in, even where one is installed.
+# Without it an installed SDL3 is used if there is one, otherwise it is built all the same
+# (build.rs).
+build-from-source = []
 
 [dependencies]
 rr-core = { path = "../rr-core" }
 sdl3 = "0.14"
+# (its linking off: build.rs links SDL3)
+sdl3-sys = { version = "0.5", features = ["no-link"] }
+
+[build-dependencies]
+cmake = "0.1"
+pkg-config = "0.3"
+rpkg-config = "0.1.2"
+sdl3-src = "3.2.30"
