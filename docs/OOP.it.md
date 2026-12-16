@@ -273,6 +273,7 @@ sostituiscono.
     diventati `lo()` (30 punti: le posizioni del carro armato, del proiettile e del missile, i
     clock degli sprite, le file degli oggetti, `Fixed8`, gli scorrimenti del suono); `uint8_t()`
     resta dove cambia solo il tipo. Tutte le 17 esecuzioni uguali.
+34. Il port in C++ portato in Rust, per imparare ([rust/README.it.md](../rust/README.it.md)): `rust/`, un workspace Cargo con `rr-core` (il gioco: un modulo per ogni file C++, con gli stessi nomi), `rr-trace` (`game_trace`, la stessa riga per fotogramma) e `river-raid` (il gioco per desktop su SDL3). Il port in C++ resta quello principale; `rust/check.sh` gioca le 17 partite con il `game_trace` in Rust e le confronta con `golden.txt`: tutte e 17 uguali al port in C++, fotogramma per fotogramma. I colori (`palette.rs`) sono gli stessi di `palette.cpp` per tutti i 256 codici, entrambi i modelli, NTSC e PAL. CI: `.github/workflows/rust.yml` (compilazione, clippy, i test senza la ROM).
 
 ## Prossimi passi
 

@@ -1,0 +1,33 @@
+# River Raid 的 Rust 版
+
+[English](README.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Deutsch](README.de.md) | [Polski](README.pl.md) | [Italiano](README.it.md) | [Español](README.es.md) | 中文 | [日本語](README.ja.md)
+
+非官方的爱好者学习项目，与 Activision 无关；不包含游戏的任何部分（见 [../README.zh.md](../README.zh.md) 中的声明）。与 C++ 移植版一样，它从你自己的 ROM 文件中读取图形和数据表。
+
+把分支 `oop` 的 C++ 移植版（`port/src`、`port/game/river_raid.cpp`）逐个文件、逐个类地搬到 Rust，用于学习。C++ 移植版仍是主版本：它与原版（atari800）对照校验，Rust 版再与它对照校验。
+
+## 结构
+- `rr-core`：游戏本身，无依赖。每个 C++ 文件对应一个同名模块（`river_gen.rs` 即 `river_gen.h/.cpp`，`objects.rs` 即 `objects.h/.cpp`……）；`Game` 按 C++ 的方式拆分（`game.rs` 包含 `game.cpp`、`game_plane.cpp`、`game_players.cpp`、`game_reset.cpp`、`game_state.cpp`；`display.rs` 即 `display.cpp`）。未搬过来的是原版 RAM 映射（`ram_map`、`game_ram.cpp`），它只用于与原版的对照。AltirraOS 字体在构建时从 `port/src/os_font.cpp` 中取出（`build.rs`），因此只有一份。
+- `rr-trace`：`game_trace`，每帧写出与 `port/tools/game_trace.cpp` 相同的一行。
+- `river-raid`：基于 SDL3（`sdl3` crate）的桌面版游戏，选项和操作与 C++ 版相同。尚未搬过来的有：`-fullscreen_exclusive`、`-stats`、`-shot`，以及与显示器刷新率锁定的节奏（游戏按 Atari 自己的帧率运行）。
+
+## C++ 如何变成 Rust
+- 字节仍是 `u8`，像 C++ 中一样回绕：游戏有意的每一处回绕在两边都用 `lo()` 写出（`fixed.rs`）；Rust 在调试构建中的溢出检查会发现其他任何回绕。
+- 类变成带 `impl` 块的结构体；各种物体（`ObjectKind` 及其子类）变成一个 trait，每种一个静态对象（`object_kind()`）。
+- C++ 保存的 ROM 引用变成借用的 `&Rom`：或作为参数传入（生成器和物体），或带生命周期保存（`Game<'r>`）。
+- `std::function` 变成 `&mut dyn FnMut`：POKEY 的 RANDOM（`random`），碰撞之后的回调（`after_display`，现在是 `Game::frame` 的参数）。
+- 存档是结构体的副本（`SavedState`），而不是打包的字节：Rust 没有对象的 `memcpy`，而在内存里也不需要。
+
+## 构建
+```
+cd rust
+cargo build --release                                       # 使用已安装的 SDL3
+cargo build --release --features river-raid/build-from-source   # 从源码构建 SDL3（需要 CMake）
+target/release/river_raid ../rom/River_Raid.rom
+```
+
+## 与 C++ 版对照
+```
+rust/check.sh [-quick] <rom> [C++ 构建目录]
+```
+用 Rust 版 `game_trace` 运行 `port/tools/trace/runs.txt` 中的 17 局（700 000 帧），并把每局与 `golden.txt`（C++ 版各行的哈希）比较。若有差异且给出了含 `game_trace` 的 C++ 构建目录，则打印第一个不同的帧。全部 17 局都与 C++ 版相同。`cargo test -p rr-core` 运行不需要 ROM 的测试；设置 `RR_ROM=<rom>` 时，还会测试一个存档：继续运行后与存档来源的那局游戏比较。

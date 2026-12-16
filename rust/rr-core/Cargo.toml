@@ -1,0 +1,9 @@
+[package]
+name = "rr-core"
+version = "0.1.0"
+edition = "2021"
+description = "River Raid's game: the river generator, the objects, the plane, the display's collisions, the sound"
+license = "MIT"
+build = "build.rs"
+
+[dependencies]

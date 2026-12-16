@@ -1,0 +1,33 @@
+# River Raid на Rust
+
+[English](README.md) | [Русский](README.ru.md) | Українська | [Deutsch](README.de.md) | [Polski](README.pl.md) | [Italiano](README.it.md) | [Español](README.es.md) | [中文](README.zh.md) | [日本語](README.ja.md)
+
+Неофіційний фанатський проєкт з навчальною метою, не пов'язаний з Activision; жодних частин гри в ньому немає (див. застереження в [../README.uk.md](../README.uk.md)). Як і порт на C++, він читає графіку й таблиці з вашого власного файлу ROM.
+
+Порт на C++ з гілки `oop` (`port/src`, `port/game/river_raid.cpp`), перенесений на Rust файл за файлом і клас за класом, з навчальною метою. Головним лишається порт на C++: він звіряється з оригіналом (atari800), а порт на Rust звіряється з ним.
+
+## Будова
+- `rr-core`: гра, без залежностей. Один модуль на кожен файл C++, під тими самими іменами (`river_gen.rs` — це `river_gen.h/.cpp`, `objects.rs` — `objects.h/.cpp`...); `Game` поділена як у C++ (`game.rs` — це `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` — `display.cpp`). Не перенесена карта RAM оригіналу (`ram_map`, `game_ram.cpp`): нею користуються лише звірки з оригіналом. Шрифт AltirraOS береться з `port/src/os_font.cpp` під час збирання (`build.rs`), тож його копія одна.
+- `rr-trace`: `game_trace`, що пише той самий рядок на кадр, що й `port/tools/game_trace.cpp`.
+- `river-raid`: гра для десктопа на SDL3 (crate `sdl3`), з ключами й керуванням гри на C++. Поки не перенесені: `-fullscreen_exclusive`, `-stats`, `-shot` і темп, прив'язаний до частоти дисплея (гра йде з власною частотою Atari).
+
+## Як C++ став Rust
+- Байти лишаються `u8` і переповнюються як у C++: кожне переповнення, задумане грою, там і тут записане через `lo()` (`fixed.rs`); перевірки переповнення Rust у налагоджувальному збиранні знайдуть будь-яке інше.
+- Класи стали структурами з блоками `impl`; види об'єктів (`ObjectKind` і його підкласи) — trait з одним статичним об'єктом на вид (`object_kind()`).
+- Посилання на ROM, які зберігає C++, стали позиченим `&Rom`: він передається (генераторові й об'єктам) або зберігається з часом життя (`Game<'r>`).
+- `std::function` став `&mut dyn FnMut`: RANDOM у POKEY (`random`), виклик після зіткнень (`after_display`, тепер аргумент `Game::frame`).
+- Збережений стан — копія структур (`SavedState`), а не запаковані байти: у Rust немає `memcpy` об'єктів, а в пам'яті він і не потрібен.
+
+## Збирання
+```
+cd rust
+cargo build --release                                       # з установленим SDL3
+cargo build --release --features river-raid/build-from-source   # SDL3 збирається з сирців (потрібен CMake)
+target/release/river_raid ../rom/River_Raid.rom
+```
+
+## Звірка з портом на C++
+```
+rust/check.sh [-quick] <rom> [тека збирання C++]
+```
+грає 17 прогонів з `port/tools/trace/runs.txt` (700 000 кадрів) з `game_trace` на Rust і порівнює кожен з `golden.txt` — гешем рядків порту на C++. У разі відмінності, якщо вказано теку збирання C++ з `game_trace`, друкує перший відмінний кадр. Усі 17 прогонів збігаються з портом на C++. `cargo test -p rr-core` запускає тести без ROM; з `RR_ROM=<rom>` — ще й збережений стан, зіграний далі й порівняний з грою, з якої його збережено.

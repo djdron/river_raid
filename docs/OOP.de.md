@@ -278,6 +278,7 @@ den sie ersetzen.
     verliert, wurden ebenfalls `lo()` (30 Stellen: die Lage von Panzer, Granate und Rakete, die
     Takte der Sprites, die Reihen der Objekte, `Fixed8`, die Verschiebungen im Ton); `uint8_t()`
     bleibt, wo sich nur der Typ ändert. Alle 17 Läufe gleich.
+34. Die C++-Portierung nach Rust übertragen, zum Lernen ([rust/README.de.md](../rust/README.de.md)): `rust/`, ein Cargo-Workspace mit `rr-core` (das Spiel: ein Modul je C++-Datei, unter denselben Namen), `rr-trace` (`game_trace`, dieselbe Zeile je Frame) und `river-raid` (das Desktop-Spiel auf SDL3). Die C++-Portierung bleibt die Hauptversion; `rust/check.sh` spielt die 17 Läufe mit dem Rust-`game_trace` und vergleicht sie mit `golden.txt`: alle 17 gleich wie bei der C++-Portierung, Frame für Frame. Die Farben (`palette.rs`) sind dieselben wie die von `palette.cpp` für alle 256 Codes, beide Modelle, NTSC und PAL. CI: `.github/workflows/rust.yml` (Bauen, Clippy, die Tests ohne ROM).
 
 ## Als Nächstes
 

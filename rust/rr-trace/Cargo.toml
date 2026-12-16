@@ -1,0 +1,12 @@
+[package]
+name = "rr-trace"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[[bin]]
+name = "game_trace"
+path = "src/main.rs"
+
+[dependencies]
+rr-core = { path = "../rr-core" }

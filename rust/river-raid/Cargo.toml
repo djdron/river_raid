@@ -1,0 +1,19 @@
+[package]
+name = "river-raid"
+version = "0.1.0"
+edition = "2021"
+description = "River Raid on the desktop, on SDL3: the Rust port of port/game/river_raid.cpp"
+license = "MIT"
+
+[[bin]]
+name = "river_raid"
+path = "src/main.rs"
+
+[features]
+# Builds SDL3 from its source (the sdl3-src crate, with CMake) and links it in, for a machine
+# without SDL3 installed. Without it the installed SDL3 is used.
+build-from-source = ["sdl3/build-from-source-static"]
+
+[dependencies]
+rr-core = { path = "../rr-core" }
+sdl3 = "0.14"

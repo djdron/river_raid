@@ -1,0 +1,9 @@
+# River Raid in Rust: the C++ port of branch oop (port/src) carried over class by class, for
+# learning. rr-core is the game (no dependencies), rr-trace its game_trace (checked line by line
+# against the C++ one: check.sh), river-raid the desktop game on SDL3. See README.md.
+[workspace]
+members = ["rr-core", "rr-trace", "river-raid"]
+resolver = "2"
+
+[profile.release]
+debug = 1

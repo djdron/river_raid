@@ -253,6 +253,7 @@ zastępują.
     czołgu, pocisku i rakiety, takty sprite'ów, rzędy obiektów, `Fixed8`, przesunięcia w
     dźwięku); `uint8_t()` zostało tam, gdzie zmienia się tylko typ. Wszystkie 17 przebiegów te
     same.
+34. Port w C++ przeniesiony do Rusta, w celach edukacyjnych ([rust/README.pl.md](../rust/README.pl.md)): `rust/`, workspace Cargo z `rr-core` (gra: moduł na każdy plik C++, pod tymi samymi nazwami), `rr-trace` (`game_trace`, ten sam wiersz na klatkę) i `river-raid` (gra na desktop na SDL3). Głównym pozostaje port w C++; `rust/check.sh` gra 17 przebiegów z `game_trace` w Ruście i porównuje je z `golden.txt`: wszystkie 17 takie same jak w porcie w C++, klatka po klatce. Kolory (`palette.rs`) są takie same jak w `palette.cpp` dla wszystkich 256 kodów, obu modeli, NTSC i PAL. CI: `.github/workflows/rust.yml` (budowanie, clippy, testy bez ROM-u).
 
 ## Dalej
 

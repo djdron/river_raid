@@ -247,6 +247,7 @@ replace.
     `uint8_t()` of a sum, a difference or a shift that drops bits became `lo()` too (30 places:
     the tank's, shell's and missile's positions, the sprites' clocks, the objects' rows, `Fixed8`,
     the sound's shifts); `uint8_t()` stays where only the type changes. All 17 runs the same.
+34. The C++ port carried over to Rust, for learning ([rust/README.md](../rust/README.md)): `rust/`, a Cargo workspace with `rr-core` (the game: a module per C++ file, under the same names), `rr-trace` (`game_trace`, the same line per frame) and `river-raid` (the desktop game on SDL3). The C++ port stays the main one; `rust/check.sh` plays the 17 runs with the Rust `game_trace` and compares them with `golden.txt`: all 17 the same as the C++ port, frame by frame. The colours (`palette.rs`) are the same as `palette.cpp`'s for all 256 codes, both models, NTSC and PAL. CI: `.github/workflows/rust.yml` (build, clippy, the tests without the ROM).
 
 ## Next
 

@@ -17,3 +17,6 @@ build/
 
 # C++ build output
 port/build*/
+
+# Rust build output
+rust/target/

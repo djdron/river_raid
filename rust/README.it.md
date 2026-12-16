@@ -1,0 +1,33 @@
+# River Raid in Rust
+
+[English](README.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Deutsch](README.de.md) | [Polski](README.pl.md) | Italiano | [Español](README.es.md) | [中文](README.zh.md) | [日本語](README.ja.md)
+
+Un progetto amatoriale non ufficiale a scopo didattico, non affiliato ad Activision; non contiene alcuna parte del gioco (vedi l'avvertenza in [../README.it.md](../README.it.md)). Come il port in C++, legge la grafica e le tabelle dal tuo file ROM.
+
+Il port in C++ del ramo `oop` (`port/src`, `port/game/river_raid.cpp`) portato in Rust file per file e classe per classe, per imparare. Il port in C++ resta quello principale: è verificato contro l'originale (atari800), e il port in Rust è verificato contro di esso.
+
+## Struttura
+- `rr-core`: il gioco, senza dipendenze. Un modulo per ogni file C++, con gli stessi nomi (`river_gen.rs` è `river_gen.h/.cpp`, `objects.rs` è `objects.h/.cpp`...); `Game` è divisa come in C++ (`game.rs` contiene `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` è `display.cpp`). Non portata: la mappa della RAM dell'originale (`ram_map`, `game_ram.cpp`), usata solo dalle verifiche contro l'originale. Il font di AltirraOS è preso da `port/src/os_font.cpp` in compilazione (`build.rs`), quindi ce n'è una sola copia.
+- `rr-trace`: `game_trace`, che scrive la stessa riga per fotogramma di `port/tools/game_trace.cpp`.
+- `river-raid`: il gioco per desktop su SDL3 (crate `sdl3`), con le opzioni e i comandi del gioco in C++. Non ancora portati: `-fullscreen_exclusive`, `-stats`, `-shot` e il ritmo legato al refresh dello schermo (il gioco va alla frequenza propria dell'Atari).
+
+## Come il C++ è diventato Rust
+- I byte restano `u8` e ricominciano da capo come in C++: ogni giro voluto dal gioco è scritto con `lo()` lì e qui (`fixed.rs`); i controlli di overflow di Rust nella build di debug trovano qualunque altro.
+- Le classi diventano struct con blocchi `impl`; i tipi di oggetti (`ObjectKind` e le sue sottoclassi) un trait con un oggetto statico per tipo (`object_kind()`).
+- I riferimenti alla ROM che il C++ tiene diventano un `&Rom` preso in prestito, passato (al generatore e agli oggetti) o tenuto con un lifetime (`Game<'r>`).
+- `std::function` diventa `&mut dyn FnMut`: il RANDOM di POKEY (`random`), la chiamata dopo le collisioni (`after_display`, ora un argomento di `Game::frame`).
+- Uno stato salvato è una copia delle struct (`SavedState`), non byte impacchettati: Rust non ha il `memcpy` di oggetti, e in memoria non serve.
+
+## Compilazione
+```
+cd rust
+cargo build --release                                       # con SDL3 installato
+cargo build --release --features river-raid/build-from-source   # SDL3 compilato dai sorgenti (serve CMake)
+target/release/river_raid ../rom/River_Raid.rom
+```
+
+## Verifica contro il port in C++
+```
+rust/check.sh [-quick] <rom> [cartella di build C++]
+```
+gioca le 17 partite di `port/tools/trace/runs.txt` (700 000 fotogrammi) con il `game_trace` in Rust e confronta ciascuna con `golden.txt`, l'hash delle righe del port in C++. In caso di differenza, se è data una cartella di build C++ con `game_trace`, stampa il primo fotogramma diverso. Tutte le 17 partite sono uguali al port in C++. `cargo test -p rr-core` esegue i test senza la ROM; con `RR_ROM=<rom>` anche uno stato salvato, giocato avanti e confrontato con il gioco da cui è stato salvato.

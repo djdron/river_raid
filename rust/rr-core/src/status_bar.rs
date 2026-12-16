@@ -1,0 +1,207 @@
+//! The part of the screen below the river: the status panel and the scrolling line
+//! (port/src/status_bar.h, .cpp; the layout of rows is described there).
+
+use crate::fixed::lo;
+use crate::os_font::OS_FONT_BYTES;
+use crate::rom::Rom;
+
+pub const SCREEN_WIDTH: usize = 384;
+pub const SCREEN_HEIGHT: usize = 240;
+pub const RIVER_TOP: usize = 20;
+pub const RIVER_ROWS: usize = 160;
+pub const PICTURE_LEFT: usize = 10;
+pub const PICTURE_WIDTH: usize = 364;
+pub const PICTURE_TOP: usize = 19;
+pub fn picture_height(pal: bool) -> usize {
+	if pal {
+		213
+	} else {
+		200
+	}
+}
+
+pub type Screen = [[u8; SCREEN_WIDTH]; SCREEN_HEIGHT];
+
+#[derive(Clone)]
+pub struct Charsets {
+	pub scroller: [u8; 512], // $0600
+	pub panel: [u8; 512],    // $0800
+}
+
+/// RAM $0600-$09FF as A0FB-A143 leaves it.
+pub fn build_charsets(rom: &Rom, os_font: &[u8; OS_FONT_BYTES]) -> Charsets {
+	let mut ram = [0u8; 0x400];
+	// the copy loop starts at byte 8, so character 0 of each OS page stays blank
+	ram[0x208..0x300].copy_from_slice(&os_font[0x008..0x100]); // $0800 <- $E000: characters 0-31
+	ram[0x308..0x400].copy_from_slice(&os_font[0x108..0x200]); // $0900 <- $E100: characters 32-63
+	ram[0x008..0x100].copy_from_slice(&os_font[0x108..0x200]); // $0600 <- $E100
+	ram[0x108..0x200].copy_from_slice(&os_font[0x308..0x400]); // $0700 <- $E300: lower case
+	for x in 0..0x40 {
+		ram[0x0C0 + x] = rom.logo_lettering(x as i32);
+	}
+	for x in 0..0x70 {
+		ram[0x218 + x] = rom.panel_symbols(x as i32);
+	}
+	for x in 0..0x18 {
+		ram[0x2D0 + x] = rom.player_labels(x as i32);
+	}
+	for x in 0..0x30 {
+		ram[0x1D0 + x] = rom.year_digits(x as i32);
+	}
+	let mut cs = Charsets { scroller: [0; 512], panel: [0; 512] };
+	cs.scroller.copy_from_slice(&ram[..512]);
+	cs.panel.copy_from_slice(&ram[0x200..0x400]);
+	cs
+}
+
+/// Panel memory $1000-$103B: 3 rows of 20 characters.
+pub const PANEL_BYTES: usize = 60;
+pub const PANEL_BRIDGES: usize = 0x23;
+pub const DIGITS_BRIDGES: u8 = 0x90;
+
+/// Panel as set up at power-on for a one-player game.
+pub fn initial_panel(rom: &Rom, panel: &mut [u8; PANEL_BYTES]) {
+	for (i, c) in panel.iter_mut().enumerate() {
+		*c = rom.panel_text(i as i32);
+	}
+	panel[0x0B] = 0xDB;
+	panel[0x12] = 0xD0;
+}
+
+/// The bridge counter in the panel (bridge 1..99999).
+pub fn show_panel_bridge(panel: &mut [u8; PANEL_BYTES], bridge: i32) {
+	let count = if bridge >= 10000 { 5 } else { 4 };
+	let mut divisor = if count == 5 { 10000 } else { 1000 };
+	let mut leading = true;
+	for i in 0..count {
+		let digit = bridge / divisor % 10;
+		leading = leading && digit == 0;
+		panel[PANEL_BRIDGES + i] = if leading { 0 } else { DIGITS_BRIDGES + digit as u8 };
+		divisor /= 10;
+	}
+}
+
+/// State of the scrolling line, updated once per frame in the vertical blank (B44B-B47F).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Scroller {
+	pub text_lo: u8,     // $3FB3
+	pub fine_scroll: u8, // $26
+	pub logo_x: u8,      // $27
+}
+
+impl Default for Scroller {
+	fn default() -> Self {
+		Scroller { text_lo: 0x4B, fine_scroll: 0, logo_x: 0 }
+	}
+}
+
+impl Scroller {
+	pub fn step(&mut self, attract: bool) {
+		if !attract {
+			self.logo_x = 0x44;
+			self.text_lo = 0xE7;
+			self.fine_scroll = 0;
+			return;
+		}
+		let mut logo = lo(self.logo_x as i32 - 1);
+		if self.fine_scroll == 0 {
+			self.text_lo = lo(self.text_lo as i32 + 1);
+			if self.text_lo >= 0xD7 {
+				self.text_lo = 0x4B;
+			}
+			if self.text_lo < 0x7E || self.text_lo >= 0x9B {
+				logo = 0;
+			} else if self.text_lo == 0x7E {
+				logo = 0xEC;
+			}
+			self.fine_scroll = 7;
+		} else {
+			self.fine_scroll -= 1;
+		}
+		self.logo_x = logo;
+	}
+}
+
+fn column_of(hpos: i32) -> i32 {
+	2 * (hpos - 32)
+}
+const BACK_FIRST: usize = 24;
+const BACK_LAST: usize = 359;
+const VIS_FIRST: i32 = 10;
+const VIS_LAST: i32 = 373;
+
+fn plot(screen: &mut Screen, y: usize, x: i32, w: i32, c: u8) {
+	for i in x..x + w {
+		if (VIS_FIRST..=VIS_LAST).contains(&i) {
+			screen[y][i as usize] = c;
+		}
+	}
+}
+
+fn draw_mode6(screen: &mut Screen, top: usize, text: &[u8], charset: &[u8; 512], colours: &[u8; 4], left: i32) {
+	for (c, &code) in text.iter().enumerate() {
+		let glyph = &charset[(code & 0x3F) as usize * 8..];
+		for (row, &bits) in glyph.iter().take(8).enumerate() {
+			for bit in 0..8 {
+				if bits & (0x80 >> bit) != 0 {
+					plot(screen, top + row, left + c as i32 * 16 + bit * 2, 2, colours[(code >> 6) as usize]);
+				}
+			}
+		}
+	}
+}
+
+struct Layout {
+	panel_bottom: usize,
+	rows: [usize; 3],
+	needle_top: usize,
+	scroller_top: usize,
+}
+const PANEL_TOP: usize = 181;
+const NTSC_LAYOUT: Layout = Layout { panel_bottom: 209, rows: [182, 191, 199], needle_top: 0xCC - 8, scroller_top: 211 };
+const PAL_LAYOUT: Layout = Layout { panel_bottom: 219, rows: [186, 198, 206], needle_top: 0xCC + 7 - 8, scroller_top: 223 };
+const NORMAL_LEFT: i32 = 32;
+
+/// Draws rows 180..239: the panel, the fuel needle, the logo and the scrolling line.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_status_bar(
+	rom: &Rom,
+	cs: &Charsets,
+	panel: &[u8; PANEL_BYTES],
+	fuel: u8,
+	scroller: &Scroller,
+	logo_x: u8,
+	screen: &mut Screen,
+	pal: bool,
+) {
+	let layout = if pal { &PAL_LAYOUT } else { &NTSC_LAYOUT };
+	for row in screen.iter_mut().skip(RIVER_TOP + RIVER_ROWS) {
+		row.fill(0);
+	}
+	for row in screen.iter_mut().take(layout.panel_bottom + 1).skip(PANEL_TOP) {
+		row[BACK_FIRST..=BACK_LAST].fill(0x06);
+	}
+	let needle_x = column_of(fuel as i32 / 8 + 0x5C);
+	for y in layout.needle_top..layout.needle_top + 10 {
+		plot(screen, y, needle_x, 4, 0x1E);
+	}
+	const PANEL_COLOURS: [u8; 4] = [0x1E, 0x8E, 0x1E, 0x00];
+	for r in 0..3 {
+		draw_mode6(screen, layout.rows[r], &panel[r * 20..r * 20 + 20], &cs.panel, &PANEL_COLOURS, NORMAL_LEFT);
+	}
+	for k in 0..7 {
+		let colour = rom.logo_colour(6 - k);
+		let y = layout.scroller_top + k as usize;
+		for bit in 0..6 {
+			plot(screen, y, column_of(logo_x as i32) + bit * 8, 8, colour);
+		}
+		let p2 = lo(logo_x as i32 + 0x15 - k);
+		plot(screen, y, column_of(p2 as i32), 16, colour);
+	}
+	let mut text = [0u8; 25];
+	for (i, t) in text.iter_mut().enumerate() {
+		*t = rom.scroller_text(scroller.text_lo as u32 + i as u32);
+	}
+	const SCROLLER_COLOURS: [u8; 4] = [0x0C; 4];
+	draw_mode6(screen, layout.scroller_top, &text, &cs.scroller, &SCROLLER_COLOURS, 2 + 2 * scroller.fine_scroll as i32);
+}

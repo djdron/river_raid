@@ -1,0 +1,51 @@
+# The Rust port (rust/): builds it, runs clippy and the tests that need no ROM, on Linux,
+# Windows and macOS. The desktop game is built with SDL3 from its source (feature
+# build-from-source); the trace against the C++ port (rust/check.sh) needs the ROM, so it is
+# run locally.
+name: Rust
+
+on:
+  push:
+    paths:
+      - 'rust/**'
+      - 'port/src/os_font.cpp'
+      - '.github/workflows/rust.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - name: SDL3's build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libpulse-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxkbcommon-dev libwayland-dev \
+            libdrm-dev libgbm-dev libegl1-mesa-dev libgl1-mesa-dev libudev-dev libdbus-1-dev
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --check
+      - name: Build
+        run: cargo build --release --features river-raid/build-from-source
+      - name: Clippy
+        run: cargo clippy --release --all-targets --features river-raid/build-from-source -- -D warnings
+      - name: Tests
+        run: cargo test --release -p rr-core
+      - uses: actions/upload-artifact@v4
+        with:
+          name: river_raid-rust-${{ runner.os }}
+          path: |
+            rust/target/release/river_raid
+            rust/target/release/river_raid.exe
+            rust/target/release/game_trace
+            rust/target/release/game_trace.exe
+          if-no-files-found: ignore
