@@ -263,6 +263,15 @@ código que sustituyen.
     `collide` en los dos fotogramas de una imagen, `display` solo en el primero). Las imágenes
     iguales fotograma a fotograma (partidas 1 y 7 `-wild`, PAL desde el puente 50: 180 000
     fotogramas).
+33. Las vueltas del byte que el juego quiere, escritas así (`lo()` en `fixed.h`, una vez en lugar de
+    cuatro copias: `game_internal.h`, `objects.cpp`, `river_gen.cpp`, `lo8` en `sound.cpp`): una
+    compilación de clang con `-fsanitize=implicit-integer-truncation,implicit-integer-sign-change`
+    en las 17 ejecuciones encontró 9 vueltas sin escribir, todas queridas: la y de los objetos más
+    allá de $FF al desplazarse, `frameCount`, `selectDelay` 0 -> $FF, la bandera del corredor
+    (0 -> $FF en la sección antes de un puente, el bit 7 acerca la orilla), el temporizador del
+    proyectil $FF -> 0 (disparo). Cada una es ahora `x = lo(x ± 1)`, y la compilación no informa
+    de nada: desde aquí una compilación así solo muestra una vuelta no querida. Las 17 ejecuciones
+    iguales.
 
 ## Lo siguiente
 

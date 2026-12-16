@@ -261,6 +261,14 @@ sostituiscono.
     `collide` in entrambi i fotogrammi di un'immagine, `display` solo nel primo). Le immagini
     uguali fotogramma per fotogramma (partite 1 e 7 `-wild`, PAL dal ponte 50: 180 000
     fotogrammi).
+33. I giri del byte voluti, scritti come tali (`lo()` in `fixed.h`, una volta invece di quattro
+    copie: `game_internal.h`, `objects.cpp`, `river_gen.cpp`, `lo8` in `sound.cpp`): una build di
+    clang con `-fsanitize=implicit-integer-truncation,implicit-integer-sign-change` su tutte le 17
+    esecuzioni ha trovato 9 giri non scritti, tutti voluti: la y degli oggetti oltre $FF allo
+    scorrimento, `frameCount`, `selectDelay` 0 -> $FF, il flag del corridoio (0 -> $FF nella
+    sezione prima di un ponte, il bit 7 tira la riva), il timer del proiettile $FF -> 0 (sparo).
+    Ognuno ora è `x = lo(x ± 1)`, e la build non segnala nulla: da qui in poi una build così
+    mostra solo un giro non voluto. Tutte le 17 esecuzioni uguali.
 
 ## Prossimi passi
 

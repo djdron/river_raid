@@ -95,7 +95,7 @@ void Game::explode(int n, uint8_t kind) {
 		} else if (match_.bridges.d[0] != 0 || match_.bridges.d[1] >= 5) {
 			// A52B: from bridge 5 on, a tank close to the bridge fires
 			const bool near = objs.tank.kind < 6 ? lo(obj.x - objs.tank.x) < 0x29 : lo(objs.tank.x - obj.x) < 0x41;
-			if (near) objs.shell.timer++;
+			if (near) objs.shell.timer = lo(objs.shell.timer + 1);   // $FF -> timer 0: fire
 		}
 	}
 	// A547: points; every 10 000 points a new plane, up to 9

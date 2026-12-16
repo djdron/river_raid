@@ -266,6 +266,14 @@ den sie ersetzen.
     für jede Rasterzeile (`scan_`, nie gelesen) ist weg. Die ZX-Ports machen es genauso
     (river_raid_zx: `collide` in beiden Frames eines Bilds, `display` nur im ersten). Die
     Bilder Frame für Frame gleich (Spiele 1 und 7 `-wild`, PAL ab Brücke 50: 180 000 Frames).
+33. Die gewollten Überläufe eines Bytes so geschrieben (`lo()` in `fixed.h`, einmal statt vier
+    Kopien: `game_internal.h`, `objects.cpp`, `river_gen.cpp`, `lo8` in `sound.cpp`): ein Build mit
+    clangs `-fsanitize=implicit-integer-truncation,implicit-integer-sign-change` fand über alle 17
+    Läufe 9 ungeschriebene Überläufe, alle gewollt: das y der Objekte über $FF beim Scrollen,
+    `frameCount`, `selectDelay` 0 -> $FF, das Flag des Korridors (0 -> $FF im Abschnitt vor einer
+    Brücke, Bit 7 zieht das Ufer heran), der Timer der Granate $FF -> 0 (Schuss). Jeder ist jetzt
+    `x = lo(x ± 1)`, und der Build meldet nichts: von hier an zeigt ein solcher Build nur einen
+    ungewollten Überlauf. Alle 17 Läufe gleich.
 
 ## Als Nächstes
 

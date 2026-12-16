@@ -3,11 +3,10 @@
 #pragma once
 #include <cstdint>
 
+#include "fixed.h"
 #include "game.h"
 
 namespace rr::game_detail {
-
-inline uint8_t lo(int v) { return uint8_t(v & 0xFF); }
 
 // the plane's states
 inline constexpr uint8_t kFlying = Plane::kFlying, kWaiting = Plane::kWaiting, kLifeLost = Plane::kLifeLost;

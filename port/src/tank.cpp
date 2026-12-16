@@ -1,6 +1,7 @@
 // The tank, its shell and the helicopter's missile. See tank.h.
 #include "tank.h"
 
+#include "fixed.h"
 #include "objects.h"
 #include "rom.h"
 
@@ -14,7 +15,7 @@ void Tank::drive(uint8_t frameCount, Shell &shell, bool moving, bool atEdge, boo
 		if (fires & 0x80) {
 			if (y >= 0x1A) {
 				if (!atEdge) go = true;               // not at the river edge yet
-				else shell.timer++;                   // at the edge: fire (timer 0)
+				else shell.timer = lo(shell.timer + 1);   // at the edge: fire ($FF -> timer 0)
 			}
 		} else if (!bridgeHit) {
 			go = true;                                // a tank on a bridge drives across

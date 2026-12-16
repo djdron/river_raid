@@ -1,6 +1,7 @@
 // The objects in the river's slots. See objects.h.
 #include "objects.h"
 
+#include "fixed.h"
 #include "rom.h"
 
 namespace rr {
@@ -8,7 +9,6 @@ namespace {
 
 using namespace object;
 
-inline uint8_t lo(int v) { return uint8_t(v & 0xFF); }
 // a + b + carry as the 6502's ADC: carry becomes the carry out.
 inline uint8_t addWithCarry(uint8_t a, uint8_t b, int &carry) {
 	const int r = a + b + carry;
@@ -124,10 +124,10 @@ public:
 // $AB76-$ABF2: everything moves down one line; when the lowest slot leaves the screen the
 // slots shift down by one.
 void Objects::scroll() {
-	tank.y++;
-	shell.y++;
-	missile.y++;
-	for (Slot &s : slot) s.y++;
+	tank.y = lo(tank.y + 1);                      // past the bottom ($FF) round to 0
+	shell.y = lo(shell.y + 1);
+	missile.y = lo(missile.y + 1);
+	for (Slot &s : slot) s.y = lo(s.y + 1);
 	if (slot[kSlots - 1].y == 0 && firstSlot < kNoSlot) {
 		for (int n = kSlots - 2; n >= 0 && n >= firstSlot; n--) slot[n + 1] = slot[n];
 		slotParity ^= 1;

@@ -7,6 +7,11 @@
 
 namespace rr {
 
+// The low byte of a sum or difference: a byte going round past $FF or $00, as INC, DEC, ADC
+// and SBC leave it. Every wrap the game means is written with it, so a build with clang's
+// -fsanitize=implicit-integer-truncation reports only wraps nobody meant.
+inline uint8_t lo(int v) { return uint8_t(v & 0xFF); }
+
 // A byte with a fraction byte below it: x + frac / 256. add() and sub() return the carry (or
 // borrow) out of the fraction, which moves the whole byte by one, as ADC / SBC do.
 struct Fixed8 {

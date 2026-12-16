@@ -7,6 +7,8 @@
 // subtractWithBorrow() keep those exact.
 #include "river_gen.h"
 
+#include "fixed.h"
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -22,8 +24,6 @@ bool Rom::load(const std::string &path) {
 }
 
 namespace {
-
-inline uint8_t lo(int v) { return uint8_t(v & 0xFF); }
 
 // a + b + carry as the 6502's ADC: carry becomes the carry out.
 inline uint8_t addWithCarry(uint8_t a, uint8_t b, int &carry) {
@@ -104,7 +104,7 @@ void RiverGen::countLines() {
 	if (s.sectionsLeft == 1) {                          // $A76F: the section ending in the bridge
 		s.islandFlags = 0;
 		s.sectionWidth = 0x0D;
-		if (s.level & 1) s.corridor--;
+		if (s.level & 1) s.corridor = lo(s.corridor - 1);   // 0 -> $FF: bit 7 is the corridor
 		islandTarget = 0x36;
 	} else {
 		const uint8_t width = (s.level & 1) ? 7 : chooseSectionWidth();   // odd levels: always 7

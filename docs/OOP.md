@@ -237,6 +237,14 @@ replace.
     The ZX ports do the same (river_raid_zx: `collide` in both of a picture's frames, `display`
     in the first only). The pictures the same frame by frame (games 1 and 7 `-wild`, PAL from
     bridge 50: 180 000 frames).
+33. The wraps the game means, written so (`lo()` in `fixed.h`, once instead of four copies:
+    `game_internal.h`, `objects.cpp`, `river_gen.cpp`, `sound.cpp`'s `lo8`): a build with clang's
+    `-fsanitize=implicit-integer-truncation,implicit-integer-sign-change` over all 17 runs found 9
+    bytes going round unwritten, all meant: the objects' y past $FF at the scroll, `frameCount`,
+    `selectDelay` 0 -> $FF, the corridor's flag (0 -> $FF on the section before a bridge, bit 7
+    pulls the bank in), the shell's timer $FF -> 0 (fire). Each is `x = lo(x ± 1)` now, and the
+    build reports nothing: from here on such a build shows only a wrap nobody meant. All 17 runs
+    the same.
 
 ## Next
 

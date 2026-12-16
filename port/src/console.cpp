@@ -1,5 +1,7 @@
 #include "console.h"
 
+#include "fixed.h"
+
 namespace rr {
 
 bool Console::keys(bool active, bool keyDown) {
@@ -39,7 +41,7 @@ bool Console::attractTimerTick() {
 }
 
 void Console::countFrame() {
-	frameCount++;
+	frameCount = lo(frameCount + 1);
 	if (frameCount == 0) {
 		attractFlags = uint8_t((attractFlags + 1) & 0xC7);
 		if (!(attractFlags & 7)) {

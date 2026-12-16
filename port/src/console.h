@@ -4,6 +4,7 @@
 #pragma once
 #include <cstdint>
 
+#include "fixed.h"
 #include "ram_map.h"
 
 namespace rr {
@@ -43,7 +44,9 @@ struct Console {
 			selectDelay = 0;
 			return false;
 		}
-		return selectDelay-- == 0;
+		const bool repeat = selectDelay == 0;
+		selectDelay = lo(selectDelay - 1);           // 0 -> $FF: the next repeat 255 frames on
+		return repeat;
 	}
 
 	void mapRam(RamMap &m) {

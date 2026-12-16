@@ -1,12 +1,10 @@
 // The sound driver. See sound.h.
 #include "sound.h"
 
+#include "fixed.h"
 #include "rom.h"
 
 namespace rr {
-namespace {
-inline uint8_t lo8(int v) { return uint8_t(v & 0xFF); }
-}  // namespace
 
 // B2A5-B3D8: the sound driver. Once per frame it sets the four POKEY channels from the game
 // state (AUDCTL stays 0: 64 kHz clock, 17-bit noise). AUDF sets the pitch (higher = lower
@@ -41,7 +39,7 @@ void Sounds::drive(PokeyRegs &p, const SoundContext &c, const std::function<uint
 			volume = uint8_t((volume >> 1) | 0x80);
 		} else {
 			pitch = event == kTankFull ? 0x1F : 0x3F;
-			volume = lo8(volume + 0xA0);
+			volume = lo(volume + 0xA0);
 		}
 		control = last = volume;
 		if (--eventTime == 0) {
@@ -59,7 +57,7 @@ void Sounds::drive(PokeyRegs &p, const SoundContext &c, const std::function<uint
 			uint8_t beep = 0;
 			if (c.plane.fuel < 0x04) {                  // almost empty: a tone falling with the fuel
 				beep = uint8_t((c.plane.fuel << 2) | (c.plane.fuelFrac >> 6));
-				beep = uint8_t(lo8((beep ^ 0xFF) + 0x20) << 1);
+				beep = uint8_t(lo((beep ^ 0xFF) + 0x20) << 1);
 			}
 			if (beep == 0 && time >= 0x1C) beep = time;   // the first frames of each 63
 			if (beep) {                           // B326
@@ -69,7 +67,7 @@ void Sounds::drive(PokeyRegs &p, const SoundContext &c, const std::function<uint
 			}
 		}
 		if (engine) {                             // B32C: the engine, pitch from the speed
-			pitch = lo8(0x1F - (c.plane.speed >> 4));
+			pitch = lo(0x1F - (c.plane.speed >> 4));
 			if (crashPitch >= 0x1B) pitch = crashPitch--;   // falling pitch after a crash
 			control = last = rom.engineTone(c.plane.stick);       // tone from up/down
 			if (c.attractSound.on && c.attract) {     // (not in the original: the viewer's plane)
@@ -91,8 +89,8 @@ void Sounds::drive(PokeyRegs &p, const SoundContext &c, const std::function<uint
 	if (const uint8_t t = missile) {       // B367: the helicopter's missile
 		missile--;
 		if (!c.attract || c.attractSound.on) {
-			control = lo8(t + 0x46);
-			pitch = uint8_t(((lo8((control ^ 0x0E) + 4)) & 0x0F) << 2);
+			control = lo(t + 0x46);
+			pitch = uint8_t(((lo((control ^ 0x0E) + 4)) & 0x0F) << 2);
 		}
 	}
 	p.audf[1] = pitch;
@@ -102,8 +100,8 @@ void Sounds::drive(PokeyRegs &p, const SoundContext &c, const std::function<uint
 	pitch = 0;
 	if (const uint8_t t = fire) {          // B386: firing, rising
 		fire--;
-		const uint8_t twice = uint8_t(lo8(0x1C - t) << 1);
-		pitch = lo8(uint8_t(twice << 1) + twice + (twice >> 7));   // 6 times, with the carry of the shift
+		const uint8_t twice = uint8_t(lo(0x1C - t) << 1);
+		pitch = lo(uint8_t(twice << 1) + twice + (twice >> 7));   // 6 times, with the carry of the shift
 		control = 0xA8;
 	}
 	if (bonus) {                           // B399: a bonus life

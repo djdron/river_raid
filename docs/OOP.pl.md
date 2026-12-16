@@ -241,6 +241,14 @@ zastępują.
     (`scan_`, nigdy nieczytany) zniknął. Porty ZX robią tak samo (river_raid_zx: `collide` w
     obu klatkach obrazu, `display` tylko w pierwszej). Obrazy te same klatka po klatce (gry 1 i
     7 `-wild`, PAL od mostu 50: 180 000 klatek).
+33. Zamierzone przejścia bajtu przez 0 i $FF zapisane wprost (`lo()` w `fixed.h`, jedna zamiast
+    czterech kopii: `game_internal.h`, `objects.cpp`, `river_gen.cpp`, `lo8` w `sound.cpp`): build
+    clanga z `-fsanitize=implicit-integer-truncation,implicit-integer-sign-change` na wszystkich 17
+    przebiegach znalazł 9 niezapisanych przejść, wszystkie zamierzone: y obiektów za $FF przy
+    przewijaniu, `frameCount`, `selectDelay` 0 -> $FF, flaga korytarza (0 -> $FF na odcinku przed
+    mostem, bit 7 ściąga brzeg), licznik pocisku $FF -> 0 (strzał). Każde to teraz
+    `x = lo(x ± 1)`, a build niczego nie zgłasza: odtąd taki build pokaże tylko niezamierzone
+    przejście. Wszystkie 17 przebiegów te same.
 
 ## Dalej
 

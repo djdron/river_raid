@@ -9,7 +9,6 @@
 using namespace rr;
 
 namespace {
-inline uint8_t lo(int v) { return uint8_t(v & 0xFF); }
 long bad = 0, tests = 0;
 void check(bool same, const char *what) {
 	tests++;
