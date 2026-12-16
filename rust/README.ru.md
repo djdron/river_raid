@@ -9,7 +9,7 @@
 ## Устройство
 - `rr-core`: игра, без зависимостей. Один модуль на каждый файл C++, под теми же именами (`river_gen.rs` — это `river_gen.h/.cpp`, `objects.rs` — `objects.h/.cpp`...); `Game` разделена как в C++ (`game.rs` — это `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` — `display.cpp`). Не перенесена карта RAM оригинала (`ram_map`, `game_ram.cpp`): ею пользуются только сверки с оригиналом. Шрифт AltirraOS берётся из `port/src/os_font.cpp` при сборке (`build.rs`), так что его копия одна.
 - `rr-trace`: `game_trace`, пишущий ту же строку на кадр, что и `port/tools/game_trace.cpp`.
-- `river-raid`: игра для десктопа на SDL3 (crate `sdl3`), с ключами и управлением игры на C++. Как и там, на дисплее с частотой, кратной частоте Atari, игра идёт с этой частотой, делённой на кратность (каждый кадр на экране одинаковое число обновлений), а звук пересчитывается под неё; есть и `-fullscreen_exclusive`, `-stats`, `-shot`. SDL3 ищется как в сборке C++ (`river-raid/build.rs`): установленный (pkg-config; на Windows — `SDL3.lib` в `SDL3_LIB_DIR` или `LIB`, а `SDL3.dll` рядом с программой), а если его нет — собирается из исходников один раз и подключается статически.
+- `river-raid`: игра для десктопа на SDL3 (crate `sdl3`), с ключами и управлением игры на C++. Как и там, на дисплее с частотой, кратной частоте Atari, игра идёт с этой частотой, делённой на кратность (каждый кадр на экране одинаковое число обновлений), а звук пересчитывается под неё; есть и `-fullscreen_exclusive`, `-stats`, `-shot`. SDL3 ищется как в сборке C++ (`river-raid/build.rs`): установленный (pkg-config; на Windows — `SDL3.lib` в `SDL3_LIB_DIR` или `LIB`, а `SDL3.dll` рядом с программой), а если его нет — собирается из исходников один раз и подключается статически. Под Windows это программа без консоли, с иконкой игры на C++ (`port/windows/river_raid.rc`, встраивается через `build.rs`); `-stats` печатает в консоль, из которой её запустили. Окно с высокой плотностью пикселей, как у игры на C++. На macOS `rust/macos/bundle.sh [rom]` собирает `target/release/river_raid.app` так же, как `port/macos/macos.cmake`: тот же `Info.plist`, иконка и ваш ROM внутри (только для вас, не распространяйте).
 
 ## Как C++ стал Rust
 - Байты остаются `u8` и переполняются как в C++: каждое переполнение, задуманное игрой, там и тут записано через `lo()` (`fixed.rs`); проверки переполнения Rust в отладочной сборке найдут любое другое.
@@ -24,6 +24,7 @@ cd rust
 cargo build --release                                            # установленный SDL3, а если его нет — SDL3 из исходников (нужен CMake)
 cargo build --release --features river-raid/build-from-source    # SDL3 из исходников, даже если он установлен
 target/release/river_raid ../rom/River_Raid.rom
+macos/bundle.sh                                                  # macOS: target/release/river_raid.app
 ```
 
 ## Сверка с портом на C++

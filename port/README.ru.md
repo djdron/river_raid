@@ -17,7 +17,7 @@ cmake --build build
 
 Под Windows с Visual Studio: `cmake --build build --config Release`, программы появятся в `build\Release\`. Собрано и проверено в игре под Windows (MSVC), macOS (Xcode, Apple M2) и Linux (gcc).
 
-Под Windows у программ есть иконка (`windows/river_raid.ico`): в проводнике и на окне. Под macOS игра собирается как приложение, `build/river_raid.app`, с иконкой и ROM внутри (`rom/River_Raid.rom` из репозитория, другой — через `-DRR_MACOS_ROM=...`), так что она запускается из Finder; такое приложение только ваше, не передавайте его другим. Опции из терминала: `open build/river_raid.app --args -pal` или `build/river_raid.app/Contents/MacOS/river_raid -pal`. Просмотрщик остаётся обычной программой.
+Под Windows у программ есть иконка (`windows/river_raid.ico`): в проводнике и на окне. Под macOS игра собирается как приложение, `build/river_raid.app`, с иконкой и ROM внутри (`rom/River_Raid.rom` из репозитория, другой — через `-DRR_MACOS_ROM=...`), так что она запускается из Finder; такое приложение только ваше, не передавайте его другим. Опции из терминала: `open build/river_raid.app --args -pal` или `build/river_raid.app/Contents/MacOS/river_raid -pal`. Просмотрщик остаётся обычной программой. Окно игры с высокой плотностью пикселей: на дисплее Retina (и в Wayland) картинка рисуется в родных пикселях экрана, а не растягивается системой; под Windows программа DPI-aware (это делает SDL).
 
 ## Игра
 ```
