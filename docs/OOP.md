@@ -5,24 +5,26 @@ English | [Русский](OOP.ru.md) | [Українська](OOP.uk.md) | [Deu
 Branch `oop`, from `dli_removed`. The goal: the port's game as objects with names (the river,
 the plane, its bullet, the tank and its shell, the helicopter's missile, the ships, helicopters,
 jets, balloons, fuel depots, bridges and explosions in their slots, the players and the panel,
-the sound), instead of the original's RAM laid out by address, while the game plays exactly as
-on `dli_removed`, frame by frame and bit by bit. The ZX Spectrum ports follow `dli_removed` and
-are checked against it; `oop` is a rewrite of the same game, not a new one.
+the sound), instead of the original's RAM laid out by address, while the game plays as on
+`dli_removed`, frame by frame and bit by bit, but for a few collisions worked out only where the
+game reads them (step 31). The ZX Spectrum ports follow `oop` and are checked against it; `oop`
+is a rewrite of the same game, not a new one.
 
 ## The rules
 
 - **The same game.** Every frame the same state, the same sound registers, the same picture as
-  `dli_removed`. No float: positions, speeds, fuel and timers stay bytes that wrap round, with
-  their fraction bytes; score, bridges and high scores stay BCD. The quirks stay too: the order
-  of things in a frame, the slots and their order, an object turning into another, how many
-  times RANDOM is read and when, the reset frames, the two players' swap.
+  the commit on `REFERENCE` (until step 31, `dli_removed`). No float: positions, speeds, fuel
+  and timers stay bytes that wrap round, with their fraction bytes; score, bridges and high
+  scores stay BCD. The quirks stay too: the order of things in a frame, the slots and their
+  order, an object turning into another, how many times RANDOM is read and when, the reset
+  frames, the two players' swap.
 - **Checked after every step** with `tools/trace/compare.sh` (below): all runs the same, or the
   step is not done.
 - **One thing at a time**, each its own commit: a new type or class first wraps the state as it
   is, then the code moves into it, then the old state goes.
 - **The original's RAM stays reachable**: `saveToRam` / `loadFromRam` / `diffWithRam`
   (`ram_map.h`, `game_ram.cpp`) keep the original's layout, for `game_check` and for the ZX
-  ports' checks (`nxcheck`, `tscheck`), whatever the classes keep inside.
+  ports' checks (`nxcheck`, `tscheck`, `pncheck`), whatever the classes keep inside.
 
 ## The checks
 
@@ -34,8 +36,8 @@ runs out of fuel, so lives, respawns and game overs are in the runs.
 
 `port/tools/trace/runs.txt` lists 17 runs, 700 000 frames: the attract mode, games 1-8 on NTSC
 and PAL, two players, `-wild` (steering at random, over the banks too), long `-ghost` runs from
-bridges 60 and 100. `golden.txt` holds the hash of each run's lines as `dli_removed` plays them,
-made at the commit on `REFERENCE` (`73f661d`).
+bridges 60 and 100. `golden.txt` holds the hash of each run's lines as the commit on `REFERENCE`
+plays them (`3369475`, step 31; until then `dli_removed`'s, `73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -220,7 +222,14 @@ replace.
     Only the ghost's plane could leave it; `Game::ghost` now holds it over it (X 33–215). All 17
     runs and `game_check` the same but `ghost_wild_b60` (there the plane flew past the
     playfield); `REFERENCE` is now that commit alone.
-31. The display in two (`display.cpp`): `collide()` (was `display()`) only places the objects
+31. Worked out only where the game reads it (`display.cpp`; [DLI_REMOVAL.md](DLI_REMOVAL.md),
+    "Worked out only where the game reads it"): the tank's touch of the edge only for the tank
+    on the bank road (a8f8564); an object's touch never over one ranked higher (a72ba0e); no
+    collisions with an explosion (a2e028b); an object's edge only in the frames `moveObjects`
+    reads it (3369475). The runs differ in those bytes only, but for one case in the game: an
+    explosion further down the screen than an enemy the plane touched in the same frame no
+    longer lets the plane through it. `REFERENCE` is now 3369475, `golden.txt` its runs.
+32. The display in two (`display.cpp`): `collide()` (was `display()`) only places the objects
     at their slots' y and works out the collisions; `drawRiver()` draws the river area from
     what it leaves, `objRows()` (was `drawn()`: each object's rows, `ObjectRows`, was
     `DrawnObject`). Each object's rows are coloured by its own slot's type (`ObjectRows::top`),

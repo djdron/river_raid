@@ -175,7 +175,7 @@ Jeder Aufruf von `World::nextLine()` erzeugt eine neue oberste Bildschirmzeile:
 Die Erzeugung hängt weder vom Spieler noch von `RANDOM` ab. Das wurde am Referenzlauf geprüft: verschiedene POKEY-Seeds und ein Bot-Lauf gegenüber einem Flug ohne Eingabe ergeben in jeder Zeile denselben Zustand.
 
 ## Überprüfung
-Die Prüfungen gegen das Original unten wurden im Branch `main` gemacht, dessen Anzeige den Display-List-Interrupt des Originals ausführt. Dieser Branch spielt genau wie `dli_removed` (`tools/trace/compare.sh`), der sich vom Original nur in den Kollisionen unterscheidet ([docs/DLI_REMOVAL.de.md](../docs/DLI_REMOVAL.de.md)).
+Die Prüfungen gegen das Original unten wurden im Branch `main` gemacht, dessen Anzeige den Display-List-Interrupt des Originals ausführt. Dieser Branch spielt wie `dli_removed` (`tools/trace/compare.sh`) bis auf einige Kollisionen, die nur dort gerechnet werden, wo das Spiel sie liest; beide unterscheiden sich vom Original nur in den Kollisionen ([docs/DLI_REMOVAL.de.md](../docs/DLI_REMOVAL.de.md)).
 
 - Ab dem Referenzzustand: 119 758 Zeilen des ganzen Flusses (120 000 Bilder), 0 Unterschiede im Zustand und in den Bitmap-Zeilen.
 - Von Grund auf (`startGame(1)`, ohne Emulator): nach den 165 Zeilen, die den Bildschirm füllen, stimmt der Zustand mit dem Original überein, dann 29 757 Zeilen ohne Unterschiede.

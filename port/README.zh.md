@@ -175,7 +175,7 @@ port/tools/trace/compare.sh -quick rom/River_Raid.rom
 生成既不依赖玩家，也不依赖 `RANDOM`。这在参考运行上检查过：不同的 POKEY 种子，以及机器人运行与无输入飞行相比，每一行的状态都相同。
 
 ## 验证
-下面与原版的比对是在 `main` 分支上做的，那里的显示运行原版的显示列表中断。本分支的运行与 `dli_removed` 完全相同（`tools/trace/compare.sh`），而后者与原版的区别只在碰撞（[docs/DLI_REMOVAL.zh.md](../docs/DLI_REMOVAL.zh.md)）。
+下面与原版的比对是在 `main` 分支上做的，那里的显示运行原版的显示列表中断。本分支的运行与 `dli_removed` 相同（`tools/trace/compare.sh`），只有少数碰撞只在游戏读取的地方计算；两者与原版的区别都只在碰撞（[docs/DLI_REMOVAL.zh.md](../docs/DLI_REMOVAL.zh.md)）。
 
 - 从参考状态开始：整条河 119 758 行（120 000 帧），状态和位图行 0 差异。
 - 从零开始（`startGame(1)`，不用模拟器）：在填满屏幕的 165 行之后，状态与原版一致，之后 29 757 行没有差异。

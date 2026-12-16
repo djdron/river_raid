@@ -175,7 +175,7 @@ Each `World::nextLine()` call produces a new top line of the screen:
 Generation depends neither on the player nor on `RANDOM`. This was checked on the reference runner: different POKEY seeds, and a bot run vs. flying without input, give the same state on every line.
 
 ## Verification
-The checks against the original below were made on the `main` branch, whose display runs the original's display list interrupt. This branch plays exactly as `dli_removed` (`tools/trace/compare.sh`), which differs from the original only in the collisions ([docs/DLI_REMOVAL.md](../docs/DLI_REMOVAL.md)).
+The checks against the original below were made on the `main` branch, whose display runs the original's display list interrupt. This branch plays as `dli_removed` (`tools/trace/compare.sh`) but for a few collisions worked out only where the game reads them; both differ from the original only in the collisions ([docs/DLI_REMOVAL.md](../docs/DLI_REMOVAL.md)).
 
 - Starting from the reference state: 119 758 lines of the whole river (120 000 frames), 0 differences in state and in bitmap lines.
 - From scratch (`startGame(1)`, no emulator): after the 165 lines that fill the screen the state matches the original, then 29 757 lines without differences.

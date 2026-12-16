@@ -6,25 +6,27 @@ Branch `oop`, von `dli_removed`. Das Ziel: das Spiel der Portierung als Objekte 
 Fluss, das Flugzeug, sein Geschoss, der Panzer und seine Granate, die Rakete des Hubschraubers,
 die Schiffe, Hubschrauber, Jets, Ballons, Tanklager, Brücken und Explosionen in ihren Slots, die
 Spieler und die Statusleiste, der Ton) statt des nach Adressen angelegten RAM des Originals,
-wobei das Spiel genau so spielt wie in `dli_removed`, Bild für Bild und Bit für Bit. Die ZX
-Spectrum-Portierungen folgen `dli_removed` und werden dagegen geprüft; `oop` ist eine Neufassung
+wobei das Spiel so spielt wie in `dli_removed`, Bild für Bild und Bit für Bit, bis auf einige
+Kollisionen, die nur dort gerechnet werden, wo das Spiel sie liest (Schritt 31). Die ZX
+Spectrum-Portierungen folgen `oop` und werden dagegen geprüft; `oop` ist eine Neufassung
 desselben Spiels, kein neues.
 
 ## Die Regeln
 
 - **Dasselbe Spiel.** In jedem Bild derselbe Zustand, dieselben Soundregister, dasselbe Bild wie
-  in `dli_removed`. Kein float: Positionen, Geschwindigkeiten, Treibstoff und Zeitgeber bleiben
-  Bytes mit Überlauf, mit ihren Bruchteil-Bytes; Punkte, Brücken und Highscores bleiben BCD. Die
-  Eigenheiten bleiben auch: die Reihenfolge der Dinge in einem Bild, die Slots und ihre
-  Reihenfolge, ein Objekt, das sich in ein anderes verwandelt, wie oft und wann RANDOM gelesen
-  wird, die Reset-Bilder, der Wechsel der zwei Spieler.
+  beim Commit aus `REFERENCE` (bis Schritt 31 `dli_removed`). Kein float: Positionen,
+  Geschwindigkeiten, Treibstoff und Zeitgeber bleiben Bytes mit Überlauf, mit ihren
+  Bruchteil-Bytes; Punkte, Brücken und Highscores bleiben BCD. Die Eigenheiten bleiben auch: die
+  Reihenfolge der Dinge in einem Bild, die Slots und ihre Reihenfolge, ein Objekt, das sich in
+  ein anderes verwandelt, wie oft und wann RANDOM gelesen wird, die Reset-Bilder, der Wechsel
+  der zwei Spieler.
 - **Nach jedem Schritt geprüft** mit `tools/trace/compare.sh` (unten): alle Läufe gleich, sonst
   ist der Schritt nicht fertig.
 - **Eins nach dem anderen**, jedes ein eigener Commit: Ein neuer Typ oder eine neue Klasse
   umhüllt zuerst den Zustand, wie er ist, dann zieht der Code hinein, dann geht der alte Zustand.
 - **Das RAM des Originals bleibt erreichbar**: `saveToRam` / `loadFromRam` / `diffWithRam`
   (`ram_map.h`, `game_ram.cpp`) behalten das Layout des Originals, für `game_check` und für die
-  Prüfungen der ZX-Portierungen (`nxcheck`, `tscheck`), was auch immer die Klassen innen halten.
+  Prüfungen der ZX-Portierungen (`nxcheck`, `tscheck`, `pncheck`), was auch immer die Klassen innen halten.
 
 ## Die Prüfungen
 
@@ -38,7 +40,8 @@ Wiedereinstiege und Spielenden in den Läufen vorkommen.
 `port/tools/trace/runs.txt` listet 17 Läufe auf, 700 000 Bilder: den Demo-Modus, die Spiele 1–8
 auf NTSC und PAL, zwei Spieler, `-wild` (zufällig gesteuert, auch über die Ufer), lange
 `-ghost`-Läufe ab den Brücken 60 und 100. `golden.txt` enthält den Hash der Zeilen jedes Laufs,
-wie `dli_removed` ihn spielt, erstellt beim Commit aus `REFERENCE` (`73f661d`).
+wie der Commit aus `REFERENCE` ihn spielt (`3369475`, Schritt 31; bis dahin der von
+`dli_removed`, `73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -246,7 +249,16 @@ den sie ersetzen.
     Nur das Flugzeug im Geistmodus konnte es verlassen; `Game::ghost` hält es jetzt darüber (X
     33–215). Alle 17 Läufe und `game_check` gleich, außer `ghost_wild_b60` (dort flog das
     Flugzeug über das Playfield hinaus); `REFERENCE` ist jetzt dieser Commit allein.
-31. Das Display in zwei Schritten (`display.cpp`): `collide()` (war `display()`) setzt nur die
+31. Nur dort gerechnet, wo das Spiel es liest (`display.cpp`;
+    [DLI_REMOVAL.de.md](DLI_REMOVAL.de.md), „Nur dort gerechnet, wo das Spiel es liest“): die
+    Berührung des Rands durch den Panzer nur für den Panzer auf der Uferstraße (a8f8564); die
+    Berührung eines Objekts nie über einem höherrangigen (a72ba0e); keine Kollisionen mit einer
+    Explosion (a2e028b); der Rand eines Objekts nur in den Bildern, in denen `moveObjects` ihn
+    liest (3369475). Die Läufe unterscheiden sich nur in diesen Bytes, bis auf einen Fall im
+    Spiel: eine Explosion weiter unten auf dem Bildschirm als ein Gegner, den das Flugzeug im
+    selben Bild berührte, lässt das Flugzeug nicht mehr durch ihn hindurch. `REFERENCE` ist
+    jetzt 3369475, `golden.txt` seine Läufe.
+32. Das Display in zwei Schritten (`display.cpp`): `collide()` (war `display()`) setzt nur die
     Objekte an das y ihrer Slots und ermittelt die Kollisionen; `drawRiver()` zeichnet den
     Flussbereich aus dem, was es hinterlässt, `objRows()` (war `drawn()`: die Zeilen jedes
     Objekts, `ObjectRows`, war `DrawnObject`). Die Zeilen jedes Objekts werden nach dem Typ

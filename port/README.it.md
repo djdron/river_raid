@@ -175,7 +175,7 @@ Ogni chiamata a `World::nextLine()` produce una nuova riga in cima allo schermo:
 La generazione non dipende né dal giocatore né da `RANDOM`. Lo si è verificato sull'esecuzione di riferimento: seed POKEY diversi, e un'esecuzione del bot rispetto a un volo senza input, danno lo stesso stato su ogni riga.
 
 ## Verifica
-Le verifiche contro l'originale qui sotto sono state fatte sul branch `main`, la cui visualizzazione esegue l'interrupt della display list dell'originale. Questo branch gioca esattamente come `dli_removed` (`tools/trace/compare.sh`), che differisce dall'originale solo nelle collisioni ([docs/DLI_REMOVAL.it.md](../docs/DLI_REMOVAL.it.md)).
+Le verifiche contro l'originale qui sotto sono state fatte sul branch `main`, la cui visualizzazione esegue l'interrupt della display list dell'originale. Questo branch gioca come `dli_removed` (`tools/trace/compare.sh`), salvo alcune collisioni calcolate solo dove il gioco le legge; entrambi differiscono dall'originale solo nelle collisioni ([docs/DLI_REMOVAL.it.md](../docs/DLI_REMOVAL.it.md)).
 
 - Partendo dallo stato di riferimento: 119 758 righe dell'intero fiume (120 000 fotogrammi), 0 differenze nello stato e nelle righe della bitmap.
 - Da zero (`startGame(1)`, senza emulatore): dopo le 165 righe che riempiono lo schermo lo stato coincide con l'originale, poi 29 757 righe senza differenze.

@@ -4,25 +4,26 @@
 
 Gałąź `oop`, od `dli_removed`. Cel: gra portu jako obiekty z nazwami (rzeka, samolot, jego
 pocisk, czołg i jego pocisk, rakieta helikoptera, statki, helikoptery, odrzutowce, balony, bazy
-paliwowe, mosty i wybuchy w slotach, gracze i panel, dźwięk) zamiast RAM oryginału ułożonej według
-adresów, przy czym gra ma grać dokładnie tak jak w `dli_removed`, klatka po klatce i bit po
-bicie. Porty na ZX Spectrum idą za `dli_removed` i są z nią porównywane; `oop` to przepisanie tej
-samej gry, a nie nowa gra.
+paliwowe, mosty i wybuchy w slotach, gracze i panel, dźwięk) zamiast RAM oryginału ułożonej
+według adresów, przy czym gra ma grać tak jak w `dli_removed`, klatka po klatce i bit po bicie,
+poza kilkoma kolizjami liczonymi tylko tam, gdzie gra je czyta (krok 31). Porty na ZX Spectrum
+idą za `oop` i są z nią porównywane; `oop` to przepisanie tej samej gry, a nie nowa gra.
 
 ## Zasady
 
 - **Ta sama gra.** W każdej klatce ten sam stan, te same rejestry dźwięku, ten sam obraz co w
-  `dli_removed`. Bez float: pozycje, prędkości, paliwo i liczniki czasu zostają bajtami z
-  zawijaniem, ze swoimi bajtami części ułamkowej; punkty, mosty i rekordy zostają w BCD.
-  Osobliwości też zostają: kolejność rzeczy w klatce, sloty i ich kolejność, obiekt zmieniający
-  się w inny, ile razy i kiedy czytany jest RANDOM, klatki resetu, zamiana dwóch graczy.
+  commicie z `REFERENCE` (do kroku 31 w `dli_removed`). Bez float: pozycje, prędkości, paliwo i
+  liczniki czasu zostają bajtami z zawijaniem, ze swoimi bajtami części ułamkowej; punkty, mosty
+  i rekordy zostają w BCD. Osobliwości też zostają: kolejność rzeczy w klatce, sloty i ich
+  kolejność, obiekt zmieniający się w inny, ile razy i kiedy czytany jest RANDOM, klatki resetu,
+  zamiana dwóch graczy.
 - **Sprawdzane po każdym kroku** przez `tools/trace/compare.sh` (niżej): wszystkie przebiegi
   takie same, inaczej krok nie jest zrobiony.
 - **Jedna rzecz naraz**, każda osobnym commitem: nowy typ lub klasa najpierw opakowuje stan
   takim, jaki jest, potem przenosi się do niej kod, potem stary stan odchodzi.
 - **RAM oryginału pozostaje dostępna**: `saveToRam` / `loadFromRam` / `diffWithRam`
   (`ram_map.h`, `game_ram.cpp`) zachowują układ oryginału, dla `game_check` i dla sprawdzeń
-  portów na ZX (`nxcheck`, `tscheck`), cokolwiek klasy trzymają w środku.
+  portów na ZX (`nxcheck`, `tscheck`, `pncheck`), cokolwiek klasy trzymają w środku.
 
 ## Sprawdzenia
 
@@ -35,7 +36,7 @@ końce gry są w przebiegach.
 `port/tools/trace/runs.txt` wymienia 17 przebiegów, 700 000 klatek: tryb demonstracyjny, gry 1–8
 na NTSC i PAL, dwóch graczy, `-wild` (sterowanie losowe, także nad brzegami), długie przebiegi
 `-ghost` od mostów 60 i 100. `golden.txt` zawiera skrót linii każdego przebiegu tak, jak gra je
-`dli_removed`, zrobiony przy commicie z `REFERENCE` (`73f661d`).
+commit z `REFERENCE` (`3369475`, krok 31; wcześniej `dli_removed`, `73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -224,7 +225,15 @@ zastępują.
     (takty 32–223). Opuścić go mógł tylko samolot-duch; `Game::ghost` trzyma go teraz nad nim (X
     33–215). Wszystkie 17 przebiegów i `game_check` bez zmian poza `ghost_wild_b60` (tam samolot
     wylatywał poza playfield); `REFERENCE` to teraz sam ten commit.
-31. Wyświetlanie w dwóch krokach (`display.cpp`): `collide()` (było `display()`) tylko ustawia
+31. Liczone tylko tam, gdzie gra to czyta (`display.cpp`;
+    [DLI_REMOVAL.pl.md](DLI_REMOVAL.pl.md), „Liczone tylko tam, gdzie gra to czyta”):
+    dotknięcie krawędzi przez czołg tylko dla czołgu na drodze brzegiem (a8f8564); dotknięcie
+    obiektu nigdy ponad obiektem wyższej rangi (a72ba0e); żadnych kolizji z wybuchem (a2e028b);
+    krawędź obiektu tylko w klatkach, w których czyta ją `moveObjects` (3369475). Przebiegi
+    różnią się tylko tymi bajtami, poza jednym przypadkiem w grze: wybuch niżej na ekranie niż
+    wróg, którego samolot dotknął w tej samej klatce, nie przepuszcza już samolotu przez tego
+    wroga. `REFERENCE` to teraz 3369475, `golden.txt` to jego przebiegi.
+32. Wyświetlanie w dwóch krokach (`display.cpp`): `collide()` (było `display()`) tylko ustawia
     obiekty na y ich slotów i liczy kolizje; `drawRiver()` rysuje obszar rzeki z tego, co tamto
     zostawia, `objRows()` (było `drawn()`: wiersze każdego obiektu, `ObjectRows`, było
     `DrawnObject`). Wiersze każdego obiektu są barwione według typu jego własnego slotu

@@ -2,20 +2,20 @@
 
 [English](OOP.md) | [Русский](OOP.ru.md) | [Українська](OOP.uk.md) | [Deutsch](OOP.de.md) | [Polski](OOP.pl.md) | [Italiano](OOP.it.md) | [Español](OOP.es.md) | 中文 | [日本語](OOP.ja.md)
 
-分支 `oop`，自 `dli_removed`。目标：把移植版的游戏写成有名字的对象（河道、飞机、它的子弹、坦克和它的炮弹、直升机的导弹、槽位中的船、直升机、喷气机、气球、燃料库、桥和爆炸、玩家和面板、声音），而不是按地址排布的原版 RAM；同时游戏的运行与 `dli_removed` 完全一致，逐帧、逐位相同。ZX Spectrum 移植以 `dli_removed` 为准并与之对照；`oop` 是同一个游戏的重写，不是新游戏。
+分支 `oop`，自 `dli_removed`。目标：把移植版的游戏写成有名字的对象（河道、飞机、它的子弹、坦克和它的炮弹、直升机的导弹、槽位中的船、直升机、喷气机、气球、燃料库、桥和爆炸、玩家和面板、声音），而不是按地址排布的原版 RAM；同时游戏的运行与 `dli_removed` 逐帧、逐位相同，只有少数碰撞只在游戏读取的地方计算（第 31 步）。ZX Spectrum 移植以 `oop` 为准并与之对照；`oop` 是同一个游戏的重写，不是新游戏。
 
 ## 规则
 
-- **同一个游戏。** 每一帧的状态、声音寄存器和画面都与 `dli_removed` 相同。不用 float：位置、速度、燃料和计时器仍是会回绕的字节，带着各自的小数字节；分数、桥数和最高分仍是 BCD。各种特殊行为也保留：一帧中各件事的顺序、槽位及其顺序、一个物体变成另一个、RANDOM 读取的次数和时机、重置的那些帧、两位玩家的交换。
+- **同一个游戏。** 每一帧的状态、声音寄存器和画面都与 `REFERENCE` 中的提交相同（第 31 步之前与 `dli_removed` 相同）。不用 float：位置、速度、燃料和计时器仍是会回绕的字节，带着各自的小数字节；分数、桥数和最高分仍是 BCD。各种特殊行为也保留：一帧中各件事的顺序、槽位及其顺序、一个物体变成另一个、RANDOM 读取的次数和时机、重置的那些帧、两位玩家的交换。
 - **每一步之后都检查**，用 `tools/trace/compare.sh`（见下）：所有录制都相同，否则这一步不算完成。
 - **一次只做一件事**，每件一个提交：新的类型或类先原样包住状态，然后代码搬进去，最后去掉旧状态。
-- **原版的 RAM 仍可访问**：`saveToRam` / `loadFromRam` / `diffWithRam`（`ram_map.h`、`game_ram.cpp`）保持原版的布局，供 `game_check` 和 ZX 移植的检查（`nxcheck`、`tscheck`）使用，无论类内部怎样保存。
+- **原版的 RAM 仍可访问**：`saveToRam` / `loadFromRam` / `diffWithRam`（`ram_map.h`、`game_ram.cpp`）保持原版的布局，供 `game_check` 和 ZX 移植的检查（`nxcheck`、`tscheck`、`pncheck`）使用，无论类内部怎样保存。
 
 ## 检查
 
 `port/tools/game_trace` 每帧写一行游戏做了什么，按名称：飞机、子弹、坦克、炮弹、导弹、每个槽位、分数、生命、另一位玩家、最高分、河道生成器、声音寄存器、碰撞结果和画面的哈希（河和面板）。它用 `display_bench` 的自动驾驶来玩；不加 `-ghost` 时飞机会坠毁、会耗尽燃料，所以录制中有生命、重生和游戏结束。
 
-`port/tools/trace/runs.txt` 列出 17 段录制，共 700 000 帧：演示模式、NTSC 和 PAL 上的游戏 1–8、双人、`-wild`（随机转向，也飞到河岸上空）、从第 60 和第 100 座桥开始的长 `-ghost` 录制。`golden.txt` 保存每段录制各行的哈希，即 `dli_removed` 的运行结果，在 `REFERENCE` 中的提交（`73f661d`）上生成。
+`port/tools/trace/runs.txt` 列出 17 段录制，共 700 000 帧：演示模式、NTSC 和 PAL 上的游戏 1–8、双人、`-wild`（随机转向，也飞到河岸上空）、从第 60 和第 100 座桥开始的长 `-ghost` 录制。`golden.txt` 保存每段录制各行的哈希，即 `REFERENCE` 中的提交的运行结果（`3369475`，第 31 步；在此之前是 `dli_removed` 的，`73f661d`）。
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -55,7 +55,8 @@ port/tools/trace/compare.sh <rom> [build dir] [runs...]
 28. 河岸直接来自生成器：一行就是它的河岸和水在哪里（`Shores`：最多 3 段河岸、2 段水），由 `drawLine` 根据它的岸边片段记下（左侧片段：河岸到它的 x，水从 x + 4 起；右侧片段相反；闪烁的行和小岛没有河岸）。不再把每行去掉装饰重画一遍、再逐像素切成单色色段（`bankLines`、`Runs`、`makeRuns` 已删除）。`spanTouches`：行的跨度与一段河岸重叠时碰到河岸；既不在一段水内、也不在一段河岸内时碰到岸边。ZX 移植也这样做（river_raid_zx：每行 4 个数字，有岛时 8 个；在 27 000 行上与色段相同）。全部 17 段录制相同；`display_bench` 速度差不多（1.5–1.7 秒）。
 29. 没有屏幕内存，装饰作为对象（`river_gen.h`、`river.h`）：`drawLine` 不再写原版的 48 个字节；一行就是它的岸以及其上是哪个装饰的哪一行（`Line`：`Shores`、`Decoration`、`row`），河把每个装饰作为独立的对象保存（`River::decorations`：它的字节、宽度、行数、位图以及它第一行所在的行，由该行在位图中的位置推出，所以从存档重新生成的、或从原版 RAM 载入的河，都已带有开了头的装饰）。`lineBytes()` 按原版屏幕内存中的样子画出一行：装饰的那一行盖在岸上；显示和工具都由它来画。`River::top` 和 `screenTop` 去掉了，`Game::afterLine` 是 `std::function<void()>`。从原版的 RAM 只载入状态（`loadFromRam`：各行由生成器得出）；`diffWithRam` 只把画出来的最上一行与原版 $3F04 处的比较（`topLineMatchesRam`）：它不同，就是状态不同。`Game::drawn()`（每个物体画出的各行）公开给 ZX 移植的检查用。300 000 行上字节相同，全部 17 次运行相同，`game_check` 不变。ZX 移植也是这样做的（river_raid_zx：没有屏幕内存，一行按它的数字画出，装饰是精灵）。
 30. 像 ZX 移植那样做显示（`display.cpp`）：处于空形状（`Rom::emptyShape`，$B900：没有炮弹、坦克或飞机）的精灵没有行，空物体（类型 0 和 1）没有碰撞，所以两者都碰不到任何东西。一行与它所在的河流行的比较是 `rowTouches`，即 ZX 移植的 `dh_pf` 和 `ln_edge` 的检测：它第一个和最后一个点的色钟（8 位，不按 playfield 裁剪）与该行的空隙比较（`gapsOf`：水的两个和河岸的两个，+ 32）：不在任何水的空隙内且在河岸的空隙上方为边缘，不在任何河岸的空隙内为河岸，不在任何水的空隙内为二者之一（`Touch::under`）。两个精灵的行在任何地方都可以相遇：不再按 playfield（色钟 32–223）裁剪任何东西。只有幽灵模式的飞机可能离开它；现在 `Game::ghost` 把它保持在其上方（X 33–215）。全部 17 段录制和 `game_check` 都不变，只有 `ghost_wild_b60` 例外（那里飞机曾飞出 playfield）；`REFERENCE` 现在只是那一个提交。
-31. 显示分为两步（`display.cpp`）：`collide()`（原 `display()`）只把物体放到各自槽位的 y 上并算出碰撞；`drawRiver()` 按它留下的 `objRows()`（原 `drawn()`：每个物体的行，`ObjectRows`，原 `DrawnObject`）画河流区域。每个物体的行按它自己槽位的类型着色（`ObjectRows::top`），颜色在绘制时取；每条扫描线的河岸颜色（`scan_`，从未被读取）已去掉。ZX 移植也这样做（river_raid_zx：`collide` 在一幅画面的两帧中都做，`display` 只在第一帧）。画面逐帧相同（第 1、7 局 `-wild`，PAL 从第 50 座桥起：180 000 帧）。
+31. 只在游戏读取的地方计算（`display.cpp`；[DLI_REMOVAL.zh.md](DLI_REMOVAL.zh.md)，“只在游戏读取的地方计算”）：坦克碰河岸边缘只对河岸道路上的坦克计算（a8f8564）；物体的碰撞绝不盖在等级更高的物体上（a72ba0e）；与爆炸没有碰撞（a2e028b）；物体的边缘只在 `moveObjects` 读取它的帧计算（3369475）。录制只在这些字节上不同，游戏中只有一种情况不同：屏幕上比飞机在同一帧碰到的敌人更靠下的爆炸，不再让飞机穿过那个敌人。`REFERENCE` 现在是 3369475，`golden.txt` 是它的录制。
+32. 显示分为两步（`display.cpp`）：`collide()`（原 `display()`）只把物体放到各自槽位的 y 上并算出碰撞；`drawRiver()` 按它留下的 `objRows()`（原 `drawn()`：每个物体的行，`ObjectRows`，原 `DrawnObject`）画河流区域。每个物体的行按它自己槽位的类型着色（`ObjectRows::top`），颜色在绘制时取；每条扫描线的河岸颜色（`scan_`，从未被读取）已去掉。ZX 移植也这样做（river_raid_zx：`collide` 在一幅画面的两帧中都做，`display` 只在第一帧）。画面逐帧相同（第 1、7 局 `-wild`，PAL 从第 50 座桥起：180 000 帧）。
 
 ## 接下来
 

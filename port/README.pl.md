@@ -175,7 +175,7 @@ Każde wywołanie `World::nextLine()` tworzy nową górną linię ekranu:
 Generowanie nie zależy ani od gracza, ani od `RANDOM`. Sprawdzono to na przebiegu wzorcowym: różne ziarna POKEY, a także przebieg bota wobec lotu bez wejścia, dają ten sam stan w każdej linii.
 
 ## Weryfikacja
-Sprawdzenia wobec oryginału poniżej wykonano w gałęzi `main`, której wyświetlanie wykonuje przerwanie listy wyświetlania oryginału. Ta gałąź gra dokładnie tak jak `dli_removed` (`tools/trace/compare.sh`), która różni się od oryginału tylko kolizjami ([docs/DLI_REMOVAL.pl.md](../docs/DLI_REMOVAL.pl.md)).
+Sprawdzenia wobec oryginału poniżej wykonano w gałęzi `main`, której wyświetlanie wykonuje przerwanie listy wyświetlania oryginału. Ta gałąź gra tak jak `dli_removed` (`tools/trace/compare.sh`), poza kilkoma kolizjami liczonymi tylko tam, gdzie gra je czyta; obie różnią się od oryginału tylko kolizjami ([docs/DLI_REMOVAL.pl.md](../docs/DLI_REMOVAL.pl.md)).
 
 - Od stanu wzorcowego: 119 758 linii całej rzeki (120 000 klatek), 0 różnic w stanie i w liniach bitmapy.
 - Od zera (`startGame(1)`, bez emulatora): po 165 liniach wypełniających ekran stan zgadza się z oryginałem, potem 29 757 linii bez różnic.

@@ -175,7 +175,7 @@ Cada llamada a `World::nextLine()` produce una nueva línea superior de la panta
 La generación no depende ni del jugador ni de `RANDOM`. Se comprobó con la ejecución de referencia: distintas semillas de POKEY, y una ejecución del bot frente a un vuelo sin entrada, dan el mismo estado en cada línea.
 
 ## Verificación
-Las comprobaciones frente al original de abajo se hicieron en la rama `main`, cuya visualización ejecuta la interrupción de la lista de visualización del original. Esta rama juega exactamente como `dli_removed` (`tools/trace/compare.sh`), que solo difiere del original en las colisiones ([docs/DLI_REMOVAL.es.md](../docs/DLI_REMOVAL.es.md)).
+Las comprobaciones frente al original de abajo se hicieron en la rama `main`, cuya visualización ejecuta la interrupción de la lista de visualización del original. Esta rama juega como `dli_removed` (`tools/trace/compare.sh`), salvo algunas colisiones calculadas solo donde el juego las lee; ambas solo difieren del original en las colisiones ([docs/DLI_REMOVAL.es.md](../docs/DLI_REMOVAL.es.md)).
 
 - Desde el estado de referencia: 119 758 líneas de todo el río (120 000 fotogramas), 0 diferencias en el estado y en las líneas del mapa de bits.
 - Desde cero (`startGame(1)`, sin emulador): tras las 165 líneas que llenan la pantalla el estado coincide con el original, y luego 29 757 líneas sin diferencias.

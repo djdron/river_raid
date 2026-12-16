@@ -4,27 +4,28 @@
 
 Rama `oop`, desde `dli_removed`. El objetivo: el juego del port como objetos con nombre (el río,
 el avión, su bala, el tanque y su proyectil, el misil del helicóptero, los barcos, helicópteros,
-reactores, globos, depósitos de combustible, puentes y explosiones en sus huecos, los jugadores y
-el panel, el sonido) en lugar de la RAM del original organizada por direcciones, mientras el
-juego se juega exactamente como en `dli_removed`, fotograma a fotograma y bit a bit. Los ports de
-ZX Spectrum siguen a `dli_removed` y se comprueban contra ella; `oop` es una reescritura del mismo
-juego, no un juego nuevo.
+reactores, globos, depósitos de combustible, puentes y explosiones en sus huecos, los jugadores
+y el panel, el sonido) en lugar de la RAM del original organizada por direcciones, mientras el
+juego se juega como en `dli_removed`, fotograma a fotograma y bit a bit, salvo algunas
+colisiones calculadas solo donde el juego las lee (paso 31). Los ports de ZX Spectrum siguen a
+`oop` y se comprueban contra ella; `oop` es una reescritura del mismo juego, no un juego nuevo.
 
 ## Las reglas
 
-- **El mismo juego.** En cada fotograma el mismo estado, los mismos registros de sonido, la misma
-  imagen que en `dli_removed`. Sin float: posiciones, velocidades, combustible y temporizadores
-  siguen siendo bytes que dan la vuelta, con sus bytes de fracción; puntos, puentes y récords
-  siguen en BCD. Las rarezas también se quedan: el orden de las cosas en un fotograma, los huecos
-  y su orden, un objeto que se convierte en otro, cuántas veces y cuándo se lee RANDOM, los
-  fotogramas del reinicio, el intercambio de los dos jugadores.
+- **El mismo juego.** En cada fotograma el mismo estado, los mismos registros de sonido, la
+  misma imagen que el commit de `REFERENCE` (hasta el paso 31, `dli_removed`). Sin float:
+  posiciones, velocidades, combustible y temporizadores siguen siendo bytes que dan la vuelta,
+  con sus bytes de fracción; puntos, puentes y récords siguen en BCD. Las rarezas también se
+  quedan: el orden de las cosas en un fotograma, los huecos y su orden, un objeto que se
+  convierte en otro, cuántas veces y cuándo se lee RANDOM, los fotogramas del reinicio, el
+  intercambio de los dos jugadores.
 - **Comprobado después de cada paso** con `tools/trace/compare.sh` (abajo): todos los recorridos
   iguales, o el paso no está hecho.
 - **Una cosa cada vez**, cada una en su propio commit: un tipo o clase nuevo primero envuelve el
   estado tal como está, luego el código se muda a él, luego el estado antiguo desaparece.
 - **La RAM del original sigue accesible**: `saveToRam` / `loadFromRam` / `diffWithRam`
   (`ram_map.h`, `game_ram.cpp`) mantienen la disposición del original, para `game_check` y para
-  las comprobaciones de los ports de ZX (`nxcheck`, `tscheck`), guarden lo que guarden dentro
+  las comprobaciones de los ports de ZX (`nxcheck`, `tscheck`, `pncheck`), guarden lo que guarden dentro
   las clases.
 
 ## Las comprobaciones
@@ -39,7 +40,8 @@ están en los recorridos.
 `port/tools/trace/runs.txt` enumera 17 recorridos, 700 000 fotogramas: el modo de demostración,
 los juegos 1–8 en NTSC y PAL, dos jugadores, `-wild` (dirección al azar, también sobre las
 orillas), largos recorridos `-ghost` desde los puentes 60 y 100. `golden.txt` guarda el hash de
-las líneas de cada recorrido tal como lo juega `dli_removed`, hecho en el commit de `REFERENCE` (`73f661d`).
+las líneas de cada recorrido tal como lo juega el commit de `REFERENCE` (`3369475`, paso 31;
+antes el de `dli_removed`, `73f661d`).
 
 ```
 port/tools/trace/compare.sh <rom> [build dir] [runs...]
@@ -243,7 +245,16 @@ código que sustituyen.
     playfield (ciclos 32–223). Solo el avión fantasma podía salir de él; ahora `Game::ghost` lo
     mantiene encima (X 33–215). Los 17 recorridos y `game_check` iguales salvo `ghost_wild_b60`
     (allí el avión salía del playfield); `REFERENCE` es ahora solo ese commit.
-31. La pantalla en dos pasos (`display.cpp`): `collide()` (antes `display()`) solo coloca los
+31. Calculado solo donde el juego lo lee (`display.cpp`;
+    [DLI_REMOVAL.es.md](DLI_REMOVAL.es.md), «Calculado solo donde el juego lo lee»): el toque
+    del borde por el tanque solo para el de la carretera de la orilla (a8f8564); el toque de un
+    objeto nunca sobre uno de rango mayor (a72ba0e); ninguna colisión con una explosión
+    (a2e028b); el borde de un objeto solo en los fotogramas en que `moveObjects` lo lee
+    (3369475). Los recorridos difieren solo en esos bytes, salvo un caso en el juego: una
+    explosión más abajo en la pantalla que un enemigo que el avión tocó en el mismo fotograma
+    ya no deja pasar al avión a través de él. `REFERENCE` es ahora 3369475, `golden.txt` sus
+    recorridos.
+32. La pantalla en dos pasos (`display.cpp`): `collide()` (antes `display()`) solo coloca los
     objetos en la y de sus huecos y calcula las colisiones; `drawRiver()` dibuja la zona del
     río a partir de lo que deja, `objRows()` (antes `drawn()`: las filas de cada objeto,
     `ObjectRows`, antes `DrawnObject`). Las filas de cada objeto se colorean por el tipo de su
