@@ -9,7 +9,7 @@ El port en C++ de la rama `oop` (`port/src`, `port/game/river_raid.cpp`) llevado
 ## Estructura
 - `rr-core`: el juego, sin dependencias. Un módulo por cada archivo de C++, con los mismos nombres (`river_gen.rs` es `river_gen.h/.cpp`, `objects.rs` es `objects.h/.cpp`...); `Game` está dividida como en C++ (`game.rs` contiene `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` es `display.cpp`). No se ha llevado: el mapa de la RAM del original (`ram_map`, `game_ram.cpp`), que solo usan las comprobaciones contra el original. La fuente de AltirraOS se toma de `port/src/os_font.cpp` al compilar (`build.rs`), así que hay una sola copia.
 - `rr-trace`: `game_trace`, que escribe la misma línea por fotograma que `port/tools/game_trace.cpp`.
-- `river-raid`: el juego de escritorio sobre SDL3 (crate `sdl3`), con las opciones y los controles del juego en C++. Aún no se han llevado: `-fullscreen_exclusive`, `-stats`, `-shot` y el ritmo ligado al refresco de la pantalla (el juego va a la frecuencia propia del Atari).
+- `river-raid`: el juego de escritorio sobre SDL3 (crate `sdl3`), con las opciones y los controles del juego en C++. Como allí, en una pantalla cuya frecuencia es múltiplo de la del Atari el juego va a esa frecuencia dividida por el múltiplo (cada fotograma en pantalla el mismo número de refrescos), con el sonido remuestreado; también están `-fullscreen_exclusive`, `-stats` y `-shot`.
 
 ## Cómo el C++ se convirtió en Rust
 - Los bytes siguen siendo `u8` y dan la vuelta como en C++: cada vuelta que el juego busca está escrita con `lo()` allí y aquí (`fixed.rs`); las comprobaciones de desbordamiento de Rust en la compilación de depuración encuentran cualquier otra.

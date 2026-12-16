@@ -12,15 +12,20 @@
 //!   Gamepads: D-pad or left stick: joystick; A, B, Y or the right trigger: fire; X: pause;
 //!   Start: START; Back: SELECT; RB / LB: save / load; LT: the next scaling; Back and Start
 //!   together: the other machine.
-//! Not carried over yet: -fullscreen_exclusive, -stats, -shot, and pacing locked to the
-//! display's refresh (the game runs at the Atari's own rate).
+//!   -fullscreen_exclusive: full screen switches the display to 60 Hz (PAL: 50) or a multiple
+//!   of it, the one nearest the desktop's rate, where it has such a mode.
+//!   -stats: renderer, display rate, frame rate and timings once a second.
+//!   -shot file.bmp:N[:start@F]: (testing) runs N frames, START pressed at frame F, then fire and
+//!   up held, saves the picture and quits.
+//! On a display whose rate is a multiple of the Atari's (60, 120 Hz... for NTSC; 50, 100 Hz...
+//! for PAL) the game runs at exactly that rate divided by the multiple, every frame on screen
+//! the same number of refreshes; otherwise at the Atari's own rate.
 
 use rr_core::game::{Game, Input, SavedState};
 use rr_core::os_font::{builtin_os_font, load_os_font, OS_FONT_BYTES};
 use rr_core::palette::{atari_rgb, palette_name, PaletteModel};
 use rr_core::pokey_random::PokeyRandom;
 use rr_core::pokey_sound::PokeySound;
-use rr_core::river_draw::ROW_WIDTH;
 use rr_core::rom::Rom;
 use rr_core::status_bar::{
 	build_charsets, draw_status_bar, initial_panel, picture_height, Charsets, Screen, Scroller, PANEL_BYTES, PICTURE_LEFT, PICTURE_TOP,
@@ -315,7 +320,7 @@ fn find_rom(args: &[String]) -> String {
 	while i < args.len() {
 		let a = &args[i];
 		if a.starts_with('-') {
-			if ["-os", "-seed", "-bridge", "-random", "-colours", "-palette", "-filter"].contains(&a.as_str()) {
+			if ["-os", "-seed", "-bridge", "-random", "-colours", "-palette", "-filter", "-shot"].contains(&a.as_str()) {
 				i += 1;
 			}
 			i += 1;
@@ -361,6 +366,36 @@ fn fail(msg: &str) -> ! {
 	eprintln!("River Raid: {msg}");
 	let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::ERROR, "River Raid", msg, None);
 	std::process::exit(1);
+}
+
+/// Timings for -stats, over a second.
+#[derive(Default)]
+struct Stats {
+	frames: u64,
+	pictures: u64,
+	emulation: Duration,
+	present: Duration,
+}
+
+/// The Atari's screen into the texture, in the palette's colours.
+fn show(atari: &Atari, palette: &[u32; 256], pixels: &mut [u32], texture: &mut Texture) {
+	for (y, row) in atari.screen.iter().enumerate().take(VIEW_HEIGHT) {
+		for (x, &c) in row[VIEW_LEFT..VIEW_LEFT + VIEW_WIDTH].iter().enumerate() {
+			pixels[y * VIEW_WIDTH + x] = palette[c as usize];
+		}
+	}
+	let bytes: Vec<u8> = pixels.iter().flat_map(|p| p.to_ne_bytes()).collect();
+	let _ = texture.update(Rect::new(0, 0, VIEW_WIDTH as u32, VIEW_HEIGHT as u32), &bytes, VIEW_WIDTH * 4);
+}
+
+/// In a window: keeps its width and sets its height to the proportions of the part shown.
+fn fit_height(window: &mut sdl3::video::Window, v: (usize, usize, usize, usize), aspect: f64) {
+	if window.fullscreen_state() != sdl3::video::FullscreenType::Off {
+		return;
+	}
+	let (w, _) = window.size();
+	let _ = window.set_size(w, (w as f64 * v.3 as f64 / (v.2 as f64 * aspect) + 0.5) as u32);
+	window.sync();
 }
 
 /// The part of the screen buffer shown: x, y, width, height.
@@ -416,6 +451,72 @@ fn draw<'t>(
 	let _ = canvas.copy(texture, src, dst);
 }
 
+/// Frames of the game per second, and how many display refreshes show one frame (0: not
+/// locked to the display).
+#[derive(Clone, Copy)]
+struct Pace {
+	rate: f64,
+	refreshes_per_frame: i32,
+}
+
+fn pace_for(refresh_rate: f64, frame_rate: f64) -> Pace {
+	let mut p = Pace { rate: frame_rate, refreshes_per_frame: 0 };
+	if refresh_rate <= 0.0 {
+		return p;
+	}
+	let n = (refresh_rate / frame_rate + 0.5) as i32;
+	if n >= 1 && (refresh_rate / n as f64 - frame_rate).abs() < frame_rate * 0.01 {
+		p.rate = refresh_rate / n as f64;
+		p.refreshes_per_frame = n;
+	}
+	p
+}
+
+/// The rate of the display the window is on, now (the full screen mode's in full screen).
+fn refresh_rate(window: &sdl3::video::Window) -> f64 {
+	// (the crate has the desktop's mode and the window's full screen mode, not the current one)
+	unsafe {
+		let mode = sdl3::sys::video::SDL_GetCurrentDisplayMode(sdl3::sys::video::SDL_GetDisplayForWindow(window.raw()));
+		if mode.is_null() {
+			return 0.0;
+		}
+		let m = &*mode;
+		if m.refresh_rate_numerator > 0 && m.refresh_rate_denominator > 0 {
+			m.refresh_rate_numerator as f64 / m.refresh_rate_denominator as f64
+		} else {
+			m.refresh_rate as f64
+		}
+	}
+}
+
+/// The full screen mode: the desktop's resolution at about `hz` or a multiple of it, the rate
+/// nearest the desktop's; hz 0 (or no such mode): the desktop as it is. True if found.
+fn set_refresh_rate(window: &mut sdl3::video::Window, hz: f64) -> bool {
+	let mut found = None;
+	if hz > 0.0 {
+		if let Ok(display) = window.get_display() {
+			if let (Ok(desktop), Ok(modes)) = (display.get_mode(), display.get_fullscreen_modes()) {
+				for m in modes {
+					let rate = m.refresh_rate as f64;
+					let k = (rate / hz + 0.5) as i32;
+					let fits = m.w == desktop.w
+						&& m.h == desktop.h
+						&& m.pixel_density == desktop.pixel_density
+						&& k >= 1 && (rate / k as f64 - hz).abs() < 0.5;
+					let nearer = |f: &sdl3::video::DisplayMode| {
+						(rate - desktop.refresh_rate as f64).abs() < (f.refresh_rate as f64 - desktop.refresh_rate as f64).abs()
+					};
+					if fits && found.as_ref().is_none_or(nearer) {
+						found = Some(m);
+					}
+				}
+			}
+		}
+	}
+	let ok = found.is_some();
+	window.set_display_mode(found).is_ok() && ok
+}
+
 fn main() {
 	let args: Vec<String> = std::env::args().collect();
 	let mut pal = false;
@@ -426,6 +527,11 @@ fn main() {
 	let mut model = PaletteModel::Altirra;
 	let mut os_path: Option<String> = None;
 	let mut sound = true;
+	let mut stats_on = false;
+	let mut fullscreen_exclusive = false;
+	let mut shot_path: Option<String> = None;
+	let mut shot_frame: i64 = 0;
+	let mut shot_start: i64 = -1;
 	let mut seed =
 		(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1) & 0xFFFF_FFFF) as u32;
 	let mut river_seed = 0u32;
@@ -448,6 +554,16 @@ fn main() {
 			"-border" => border = true,
 			"-fullscreen" => fullscreen = true,
 			"-nosound" => sound = false,
+			"-stats" => stats_on = true,
+			"-fullscreen_exclusive" => fullscreen_exclusive = true,
+			"-shot" => {
+				i += 1;
+				let spec = args.get(i).cloned().unwrap_or_default();
+				let mut parts = spec.splitn(3, ':');
+				shot_path = parts.next().map(String::from);
+				shot_frame = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+				shot_start = parts.next().and_then(|s| s.strip_prefix("start@")).and_then(|n| n.parse().ok()).unwrap_or(-1);
+			}
 			"-filter" => {
 				i += 1;
 				filter = match args.get(i).map(|s| s.as_str()) {
@@ -504,14 +620,31 @@ fn main() {
 	let win_h = (v.3 as u32) * SCALE / 2;
 	let window = video.window("River Raid", win_w, win_h).resizable().high_pixel_density().build().unwrap_or_else(|e| fail(&e.to_string()));
 	let mut canvas = window.into_canvas();
-	let _ = canvas.window_mut().set_fullscreen(fullscreen);
+	// present() waits for the display's refresh where it can (in full screen, mostly)
+	let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
+	// the full screen's rate: with -fullscreen_exclusive 60 Hz (PAL: 50) or a multiple
+	let fullscreen_rate = |pal: bool| {
+		if fullscreen_exclusive {
+			if pal {
+				50.0
+			} else {
+				60.0
+			}
+		} else {
+			0.0
+		}
+	};
+	let rate_set = set_refresh_rate(canvas.window_mut(), fullscreen_rate(pal));
+	if fullscreen && shot_path.is_none() {
+		let _ = canvas.window_mut().set_fullscreen(true);
+	}
 	let creator = canvas.texture_creator();
 	let mut texture = creator
 		.create_texture_streaming(PixelFormat::from(PixelFormatEnum::ARGB8888), VIEW_WIDTH as u32, VIEW_HEIGHT as u32)
 		.unwrap_or_else(|e| fail(&e.to_string()));
 	let mut sharp: Option<(Texture, u32, u32)> = None;
 
-	let audio: Option<AudioStreamOwner> = if sound {
+	let audio: Option<AudioStreamOwner> = if sound && shot_path.is_none() {
 		sdl.audio().ok().and_then(|a| {
 			let spec = AudioSpec { freq: Some(SAMPLE_RATE), channels: Some(1), format: Some(AudioFormat::s16_sys()) };
 			let s = a.default_playback_device().open_device_stream(Some(&spec)).ok()?;
@@ -552,6 +685,62 @@ fn main() {
 	let mut pad_console = true;
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail(&e.to_string()));
 	let mut pixels = vec![0u32; VIEW_WIDTH * VIEW_HEIGHT];
+	if stats_on {
+		let w = canvas.window();
+		let (ww, wh) = w.size();
+		let (pw, ph) = w.size_in_pixels();
+		eprintln!(
+			"SDL {}, renderer {}, vsync {}, window {ww}x{wh} ({pw}x{ph} pixels)",
+			sdl3::version::version(),
+			canvas.renderer_name,
+			if vsync { "on" } else { "off" }
+		);
+		if fullscreen_rate(pal) > 0.0 {
+			eprintln!(
+				"full screen at {:.0} Hz: {}",
+				fullscreen_rate(pal),
+				if rate_set {
+					"an exclusive mode at about that rate or a multiple"
+				} else {
+					"no mode at about that rate or a multiple, the desktop as it is"
+				}
+			);
+		}
+		let pace = pace_for(refresh_rate(canvas.window()), tv.frame_rate());
+		eprintln!(
+			"display {:.2} Hz, game {:.3} frames/s{}",
+			refresh_rate(canvas.window()),
+			pace.rate,
+			if pace.refreshes_per_frame > 0 { " (locked to the display)" } else { "" }
+		);
+	}
+	let mut present_waited = false;
+	let mut stats = Stats::default();
+	let mut stats_since = Instant::now();
+	if let Some(path) = &shot_path {
+		// testing: N frames with a fixed input, then the picture
+		for f in 1..=shot_frame {
+			let mut inp = Input::default();
+			if shot_start >= 0 && f >= shot_start && f < shot_start + 10 {
+				inp.start = true;
+			}
+			if shot_start >= 0 && f > shot_start + 200 {
+				inp.stick[0] = 0x0E;
+				inp.trigger[0] = (f / 8) & 1 != 0;
+			}
+			atari.frame(&inp);
+		}
+		show(&atari, &palette, &mut pixels, &mut texture);
+		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
+		let (w, h) = canvas.output_size().unwrap_or((1, 1));
+		let surface = canvas.read_pixels(Rect::new(0, 0, w, h)).unwrap_or_else(|e| fail(&format!("Cannot read the picture: {e}")));
+		// (SDL_SaveBMP itself: the crate's save_bmp turns its result round)
+		let c_path = std::ffi::CString::new(path.as_str()).unwrap_or_default();
+		if !unsafe { sdl3::sys::surface::SDL_SaveBMP(surface.raw(), c_path.as_ptr()) } {
+			fail(&format!("Cannot save {path}: {}", sdl3::get_error()));
+		}
+		return;
+	}
 
 	'running: loop {
 		// gamepads: the ones connected, in order
@@ -626,7 +815,10 @@ fn main() {
 						Filter::Linear => Filter::Sharp,
 					}
 				}
-				Keycode::O => border = !border,
+				Keycode::O => {
+					border = !border;
+					fit_height(canvas.window_mut(), view(border, pal), tv.pixel_aspect());
+				}
 				Keycode::P => {
 					pal = !pal;
 					if pal && !pal_colours {
@@ -634,6 +826,8 @@ fn main() {
 						palette = make_palette(pal_colours, model);
 					}
 					tv = tv_system(pal);
+					fit_height(canvas.window_mut(), view(border, pal), tv.pixel_aspect());
+					set_refresh_rate(canvas.window_mut(), fullscreen_rate(pal));
 					atari = Atari::new(&rom, &os_font, pal, seed);
 					atari.game.set_river(river_seed, start_bridge);
 					pending = 0.0;
@@ -651,39 +845,77 @@ fn main() {
 			let _ = canvas.window_mut().set_title(&title(pal, pal_colours, model, filter, &state_note));
 		}
 
-		// the game at the Atari's own rate
+		// the game: at the display's rate divided by a whole number where that is close to the
+		// Atari's, otherwise at the Atari's own
 		let now = Instant::now();
 		let dt = (now - last).as_secs_f64().min(0.1);
 		last = now;
-		pending += dt * tv.frame_rate();
-		if pending < 1.0 {
-			std::thread::sleep(Duration::from_secs_f64((1.0 - pending) / tv.frame_rate()));
+		let display = refresh_rate(canvas.window());
+		let pace = pace_for(display, tv.frame_rate());
+		pending += dt * pace.rate;
+		let vsync_paced = pace.refreshes_per_frame > 0 && present_waited;
+		if vsync_paced {
+			// the last picture waited for the refresh: the refreshes pace the loop, a pass each;
+			// small timing jitter is rounded to whole refreshes
+			let step = 1.0 / pace.refreshes_per_frame as f64;
+			let steps = (pending / step).round();
+			if (pending - steps * step).abs() < step / 4.0 {
+				pending = steps * step;
+			}
+		}
+		if pending < 1.0 && !vsync_paced {
+			// no new frame yet: wait for it instead of drawing the same picture again
+			std::thread::sleep(Duration::from_secs_f64((1.0 - pending) / pace.rate));
 			continue;
 		}
-		let input = read_controls(&events.keyboard_state(), &pad_state, &mut sticks, pad_console);
-		while pending >= 1.0 {
-			atari.frame(&input);
-			pending -= 1.0;
+		if pending >= 1.0 {
+			let t0 = Instant::now();
+			let input = read_controls(&events.keyboard_state(), &pad_state, &mut sticks, pad_console);
+			while pending >= 1.0 {
+				atari.frame(&input);
+				pending -= 1.0;
+				stats.frames += 1;
+			}
+			stats.emulation += t0.elapsed();
 		}
-		// the sound: kept near 50 ms queued, the rate nudged by up to 0.5% either way
+		// the sound: each frame's resampled to its real length when the game runs at the
+		// display's rate (the pitch follows the speed), and the queue kept near 50 ms, the rate
+		// nudged by up to 0.5% either way
+		let mut queued_ms = 0.0;
 		if let Some(stream) = &audio {
+			if stream.queued_bytes().unwrap_or(0) > 2 * SAMPLE_RATE / 5 {
+				let _ = stream.clear();
+			}
+			let _ = stream.put_data_i16(&atari.audio);
 			let queued = stream.queued_bytes().unwrap_or(0) as f64 / 2.0;
+			queued_ms = 1000.0 * queued / SAMPLE_RATE as f64;
 			let target = SAMPLE_RATE as f64 * 0.05;
 			let correction = 1.0 + 0.005 * ((target - queued) / target).clamp(-1.0, 1.0);
-			atari.pokey.set_sample_rate(SAMPLE_RATE as f64 * correction);
-			let _ = stream.put_data_i16(&atari.audio);
+			atari.pokey.set_sample_rate(SAMPLE_RATE as f64 * tv.frame_rate() / pace.rate * correction);
 		}
 		atari.audio.clear();
 
-		for y in 0..VIEW_HEIGHT {
-			for x in 0..VIEW_WIDTH {
-				pixels[y * VIEW_WIDTH + x] = palette[atari.screen[y][VIEW_LEFT + x] as usize];
-			}
-		}
-		let bytes: &[u8] = unsafe { std::slice::from_raw_parts(pixels.as_ptr() as *const u8, pixels.len() * 4) };
-		let _ = texture.update(Rect::new(0, 0, VIEW_WIDTH as u32, VIEW_HEIGHT as u32), bytes, VIEW_WIDTH * 4);
+		show(&atari, &palette, &mut pixels, &mut texture);
 		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
+		let t1 = Instant::now();
 		canvas.present();
+		let present = t1.elapsed();
+		present_waited = display > 0.0 && present.as_secs_f64() > 0.25 / display;
+		stats.present += present;
+		stats.pictures += 1;
+		if stats_on && now - stats_since >= Duration::from_secs(1) {
+			let sec = (now - stats_since).as_secs_f64();
+			let per = stats.pictures.max(1) as f64;
+			eprintln!(
+				"{:.1} frames/s, {:.1} pictures/s; emulation {:.2} ms, present (incl. vsync wait) {:.2} ms per picture; sound queued {:.0} ms",
+				stats.frames as f64 / sec,
+				stats.pictures as f64 / sec,
+				stats.emulation.as_secs_f64() * 1000.0 / per,
+				stats.present.as_secs_f64() * 1000.0 / per,
+				queued_ms
+			);
+			stats = Stats::default();
+			stats_since = now;
+		}
 	}
-	let _ = ROW_WIDTH;
 }

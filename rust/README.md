@@ -9,7 +9,7 @@ The C++ port of branch `oop` (`port/src`, `port/game/river_raid.cpp`) carried ov
 ## Layout
 - `rr-core`: the game, no dependencies. One module per C++ file, under the same names (`river_gen.rs` is `river_gen.h/.cpp`, `objects.rs` is `objects.h/.cpp`...): `Game` is split as in C++ (`game.rs` holds `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` is `display.cpp`). Not carried over: the original's RAM map (`ram_map`, `game_ram.cpp`), which only the checks against the original use. The AltirraOS font is taken from `port/src/os_font.cpp` at build time (`build.rs`), so there is one copy of it.
 - `rr-trace`: `game_trace`, writing the same line per frame as `port/tools/game_trace.cpp`.
-- `river-raid`: the desktop game on SDL3 (the `sdl3` crate), with the C++ game's options and controls. Not carried over yet: `-fullscreen_exclusive`, `-stats`, `-shot`, and the pacing locked to the display's refresh (the game runs at the Atari's own rate).
+- `river-raid`: the desktop game on SDL3 (the `sdl3` crate), with the C++ game's options and controls. As there, on a display whose rate is a multiple of the Atari's the game runs at that rate divided by the multiple (every frame on screen the same number of refreshes), the sound resampled to it; `-fullscreen_exclusive`, `-stats` and `-shot` too.
 
 ## How the C++ became Rust
 - Bytes stay `u8` and wrap as in C++: every wrap the game means is `lo()` there and here (`fixed.rs`); Rust's overflow checks in debug builds find any other.

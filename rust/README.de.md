@@ -9,7 +9,7 @@ Die C++-Portierung des Zweigs `oop` (`port/src`, `port/game/river_raid.cpp`), Da
 ## Aufbau
 - `rr-core`: das Spiel, ohne Abhängigkeiten. Ein Modul je C++-Datei, unter denselben Namen (`river_gen.rs` ist `river_gen.h/.cpp`, `objects.rs` ist `objects.h/.cpp`...); `Game` ist wie in C++ aufgeteilt (`game.rs` enthält `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` ist `display.cpp`). Nicht übertragen: die RAM-Karte des Originals (`ram_map`, `game_ram.cpp`), die nur die Abgleiche mit dem Original nutzen. Die AltirraOS-Schrift wird beim Bauen aus `port/src/os_font.cpp` genommen (`build.rs`), es gibt also nur eine Kopie.
 - `rr-trace`: `game_trace`, das dieselbe Zeile je Frame schreibt wie `port/tools/game_trace.cpp`.
-- `river-raid`: das Desktop-Spiel auf SDL3 (Crate `sdl3`), mit den Optionen und der Steuerung des C++-Spiels. Noch nicht übertragen: `-fullscreen_exclusive`, `-stats`, `-shot` und das an die Bildwiederholrate gebundene Tempo (das Spiel läuft mit der eigenen Rate des Atari).
+- `river-raid`: das Desktop-Spiel auf SDL3 (Crate `sdl3`), mit den Optionen und der Steuerung des C++-Spiels. Wie dort läuft das Spiel auf einem Bildschirm, dessen Rate ein Vielfaches der des Atari ist, mit dieser Rate geteilt durch das Vielfache (jeder Frame gleich viele Bildwiederholungen lang), der Ton darauf umgerechnet; auch `-fullscreen_exclusive`, `-stats` und `-shot`.
 
 ## Wie aus C++ Rust wurde
 - Bytes bleiben `u8` und laufen über wie in C++: Jeder Überlauf, den das Spiel meint, ist dort wie hier mit `lo()` geschrieben (`fixed.rs`); Rusts Überlaufprüfungen im Debug-Build finden jeden anderen.

@@ -9,7 +9,7 @@
 ## 结构
 - `rr-core`：游戏本身，无依赖。每个 C++ 文件对应一个同名模块（`river_gen.rs` 即 `river_gen.h/.cpp`，`objects.rs` 即 `objects.h/.cpp`……）；`Game` 按 C++ 的方式拆分（`game.rs` 包含 `game.cpp`、`game_plane.cpp`、`game_players.cpp`、`game_reset.cpp`、`game_state.cpp`；`display.rs` 即 `display.cpp`）。未搬过来的是原版 RAM 映射（`ram_map`、`game_ram.cpp`），它只用于与原版的对照。AltirraOS 字体在构建时从 `port/src/os_font.cpp` 中取出（`build.rs`），因此只有一份。
 - `rr-trace`：`game_trace`，每帧写出与 `port/tools/game_trace.cpp` 相同的一行。
-- `river-raid`：基于 SDL3（`sdl3` crate）的桌面版游戏，选项和操作与 C++ 版相同。尚未搬过来的有：`-fullscreen_exclusive`、`-stats`、`-shot`，以及与显示器刷新率锁定的节奏（游戏按 Atari 自己的帧率运行）。
+- `river-raid`：基于 SDL3（`sdl3` crate）的桌面版游戏，选项和操作与 C++ 版相同。与 C++ 版一样，在刷新率是 Atari 帧率整数倍的显示器上，游戏按刷新率除以倍数运行（每帧在屏幕上停留相同次数的刷新），声音随之重采样；`-fullscreen_exclusive`、`-stats` 和 `-shot` 也都有了。
 
 ## C++ 如何变成 Rust
 - 字节仍是 `u8`，像 C++ 中一样回绕：游戏有意的每一处回绕在两边都用 `lo()` 写出（`fixed.rs`）；Rust 在调试构建中的溢出检查会发现其他任何回绕。
