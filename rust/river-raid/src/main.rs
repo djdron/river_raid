@@ -1,3 +1,6 @@
+// A program with windows on Windows, no console (as the C++ game's WIN32): -stats prints to the
+// console it was started from (attach_console).
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! River Raid on the desktop: window, picture, sound, keyboard and gamepads through SDL3 (the
 //! Rust port of port/game/river_raid.cpp and port/sdl/host_sdl3.cpp).
 //!
@@ -328,7 +331,12 @@ fn find_rom(args: &[String]) -> String {
 		}
 		return a.clone();
 	}
+	// SDL's base path (on macOS in an app bundle its Resources folder, where bundle.sh puts the
+	// ROM), the program's folder, then the current folder and up to 3 above it
 	let mut places: Vec<String> = Vec::new();
+	if let Ok(base) = sdl3::filesystem::get_base_path() {
+		places.push(format!("{}/", base.display().to_string().trim_end_matches(['/', '\\'])));
+	}
 	if let Ok(exe) = std::env::current_exe() {
 		if let Some(dir) = exe.parent() {
 			places.push(format!("{}/", dir.display()));
@@ -397,6 +405,21 @@ fn fit_height(window: &mut sdl3::video::Window, v: (usize, usize, usize, usize),
 	let _ = window.set_size(w, (w as f64 * v.3 as f64 / (v.2 as f64 * aspect) + 0.5) as u32);
 	window.sync();
 }
+
+/// Windows: the console of the program that started this one, for -stats' lines (a program with
+/// windows has none of its own).
+#[cfg(windows)]
+fn attach_console() {
+	extern "system" {
+		fn AttachConsole(process: u32) -> i32;
+	}
+	const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+	unsafe {
+		AttachConsole(ATTACH_PARENT_PROCESS);
+	}
+}
+#[cfg(not(windows))]
+fn attach_console() {}
 
 /// The part of the screen buffer shown: x, y, width, height.
 fn view(border: bool, pal: bool) -> (usize, usize, usize, usize) {
@@ -599,6 +622,9 @@ fn main() {
 		i += 1;
 	}
 
+	if stats_on {
+		attach_console();
+	}
 	let rom_path = find_rom(&args);
 	let rom = Rom::load(&rom_path).unwrap_or_else(|| {
 		fail(&format!("Cannot read the ROM: {rom_path}\nPass the path to the River Raid cartridge image as the first argument."))
@@ -614,8 +640,19 @@ fn main() {
 	let gamepad_sys = sdl.gamepad().ok();
 	let mut tv = tv_system(pal);
 	let v = view(border, pal);
-	let win_w = (v.2 as f64 * tv.pixel_aspect() * SCALE as f64 / 2.0) as u32;
-	let win_h = (v.3 as u32) * SCALE / 2;
+	// the part shown at SCALE, but no larger than 90% of the screen's usable area (for the whole
+	// picture, so showing it later still fits), as the C++ game's
+	let mut s = SCALE as f64;
+	if let Ok(area) = video.get_primary_display().and_then(|d| d.get_usable_bounds()) {
+		if area.w > 0 && area.h > 0 {
+			s = s.min(0.9 * area.w as f64 / (VIEW_WIDTH as f64 * tv.pixel_aspect())).min(0.9 * area.h as f64 / VIEW_HEIGHT as f64);
+		}
+	}
+	let win_w = (v.2 as f64 * s * tv.pixel_aspect() + 0.5) as u32;
+	let win_h = (v.3 as f64 * s + 0.5) as u32;
+	// High pixel density: on macOS (and Wayland) the window gets the display's native pixels, not
+	// its size in points scaled up by the system; on Windows (and X11) the window's size is in
+	// pixels already, SDL making the program DPI aware. draw() scales to the output in pixels.
 	let window = video.window("River Raid", win_w, win_h).resizable().high_pixel_density().build().unwrap_or_else(|e| fail(&e.to_string()));
 	let mut canvas = window.into_canvas();
 	// present() waits for the display's refresh where it can (in full screen, mostly)

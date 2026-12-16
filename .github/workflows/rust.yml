@@ -43,6 +43,19 @@ jobs:
         run: cargo clippy --release --all-targets -- -D warnings
       - name: Tests
         run: cargo test --release -p rr-core
+      - name: The macOS bundle
+        if: runner.os == 'macOS'
+        run: |
+          ./macos/bundle.sh
+          plutil -lint target/release/river_raid.app/Contents/Info.plist
+          ditto -c -k --keepParent target/release/river_raid.app target/release/river_raid-macos.zip
+      - name: The icon in the Windows program
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\target\release\river_raid.exe")
+          "icon $($icon.Width)x$($icon.Height)"
       - uses: actions/upload-artifact@v4
         with:
           name: river_raid-rust-${{ runner.os }}
@@ -51,4 +64,5 @@ jobs:
             rust/target/release/river_raid.exe
             rust/target/release/game_trace
             rust/target/release/game_trace.exe
+            rust/target/release/river_raid-macos.zip
           if-no-files-found: ignore

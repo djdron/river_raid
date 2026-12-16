@@ -6,6 +6,9 @@
 // An installed SDL3: found by pkg-config (Linux, macOS with Homebrew...), or on Windows as
 // SDL3.lib in a folder of SDL3_LIB_DIR or LIB (SDL3.dll then goes next to the program).
 // The feature build-from-source always builds it from its source.
+//
+// On Windows the program's icon is linked in from the C++ game's resource file
+// (port/windows/river_raid.rc): Explorer shows it, and SDL takes it for the window.
 use std::{env, error::Error, path::Path, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -14,6 +17,12 @@ fn main() -> Result<(), Box<dyn Error>> {
 	}
 	if env::var("DOCS_RS").is_ok() {
 		return Ok(());
+	}
+	if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+		let rc = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../port/windows/river_raid.rc");
+		println!("cargo::rerun-if-changed={}", rc.display());
+		println!("cargo::rerun-if-changed={}", rc.with_file_name("river_raid.ico").display());
+		embed_resource::compile(&rc, embed_resource::NONE).manifest_optional().map_err(|e| e.to_string())?;
 	}
 	if env::var_os("CARGO_FEATURE_BUILD_FROM_SOURCE").is_some() {
 		return from_source();

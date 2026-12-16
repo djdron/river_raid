@@ -28,3 +28,5 @@ cmake = "0.1"
 pkg-config = "0.3"
 rpkg-config = "0.1.2"
 sdl3-src = "3.2.30"
+# the icon on Windows (port/windows/river_raid.rc)
+embed-resource = "3"

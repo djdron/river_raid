@@ -204,8 +204,11 @@ bool Host::open(const char *title, int width, int height, double pixelAspect, in
 	SDL_Rect area;
 	if (SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area) && area.w > 0 && area.h > 0)
 		s = std::min({s, 0.9 * area.w / (width * pixelAspect), 0.9 * area.h / height});
-	if (!SDL_CreateWindowAndRenderer(title, int(h.viewW * s * pixelAspect + 0.5), int(h.viewH * s + 0.5), SDL_WINDOW_RESIZABLE,
-			&h.window, &h.renderer)) {
+	// High pixel density: on macOS (and Wayland) the window gets the display's native pixels, not
+	// its size in points scaled up by the system; on Windows (and X11) the window's size is in
+	// pixels already, SDL making the program DPI aware. draw() scales to the output size in pixels.
+	if (!SDL_CreateWindowAndRenderer(title, int(h.viewW * s * pixelAspect + 0.5), int(h.viewH * s + 0.5),
+			SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &h.window, &h.renderer)) {
 		h.error = std::string("SDL_CreateWindowAndRenderer: ") + SDL_GetError();
 		return false;
 	}
