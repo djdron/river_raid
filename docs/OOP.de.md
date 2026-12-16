@@ -246,6 +246,14 @@ den sie ersetzen.
     Nur das Flugzeug im Geistmodus konnte es verlassen; `Game::ghost` hält es jetzt darüber (X
     33–215). Alle 17 Läufe und `game_check` gleich, außer `ghost_wild_b60` (dort flog das
     Flugzeug über das Playfield hinaus); `REFERENCE` ist jetzt dieser Commit allein.
+31. Das Display in zwei Schritten (`display.cpp`): `collide()` (war `display()`) setzt nur die
+    Objekte an das y ihrer Slots und ermittelt die Kollisionen; `drawRiver()` zeichnet den
+    Flussbereich aus dem, was es hinterlässt, `objRows()` (war `drawn()`: die Zeilen jedes
+    Objekts, `ObjectRows`, war `DrawnObject`). Die Zeilen jedes Objekts werden nach dem Typ
+    seines eigenen Slots gefärbt (`ObjectRows::top`), beim Zeichnen geholt; die Farbe des Ufers
+    für jede Rasterzeile (`scan_`, nie gelesen) ist weg. Die ZX-Ports machen es genauso
+    (river_raid_zx: `collide` in beiden Frames eines Bilds, `display` nur im ersten). Die
+    Bilder Frame für Frame gleich (Spiele 1 und 7 `-wild`, PAL ab Brücke 50: 180 000 Frames).
 
 ## Als Nächstes
 

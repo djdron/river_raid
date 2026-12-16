@@ -3,13 +3,14 @@
 English | [Русский](DLI_REMOVAL.ru.md) | [Українська](DLI_REMOVAL.uk.md) | [Deutsch](DLI_REMOVAL.de.md) | [Polski](DLI_REMOVAL.pl.md) | [Italiano](DLI_REMOVAL.it.md) | [Español](DLI_REMOVAL.es.md) | [中文](DLI_REMOVAL.zh.md) | [日本語](DLI_REMOVAL.ja.md)
 
 Branches `dli_removal` and `dli_removed`. The goal is a simpler display for ports to slow
-machines (the ZX Spectrum Next, TS-Conf): sprites drawn as ready pictures at their positions,
-collisions worked out per object, no scanline-by-scanline model of the display list interrupt.
-On `dli_removal` the game stays the same as the original's frame by frame, and each step is
-checked against the original (`rr_oracle` on libatari800, `game_check`). `dli_removed` goes one
-step further: no DLI at all, the collisions as plain geometry, which differs from the original
-on a few frames in a thousand (the last part, "Branch `dli_removed`"). The ZX ports
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) follow `dli_removed`.
+machines (the ZX Spectrum Next, TS-Conf, the Pentagon, the ZX Spectrum 128K): sprites drawn as
+ready pictures at their positions, collisions worked out per object, no scanline-by-scanline
+model of the display list interrupt. On `dli_removal` the game stays the same as the original's
+frame by frame, and each step is checked against the original (`rr_oracle` on libatari800,
+`game_check`). `dli_removed` goes one step further: no DLI at all, the collisions as plain
+geometry, which differs from the original on a few frames in a thousand (the last part, "Branch
+`dli_removed`"). The ZX ports ([river_raid_zx](https://github.com/djdron/river_raid_zx)) follow
+`oop` (from `dli_removed`).
 
 ## Step 1: collisions with the bank on lines without decoration
 

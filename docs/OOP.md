@@ -220,6 +220,14 @@ replace.
     Only the ghost's plane could leave it; `Game::ghost` now holds it over it (X 33–215). All 17
     runs and `game_check` the same but `ghost_wild_b60` (there the plane flew past the
     playfield); `REFERENCE` is now that commit alone.
+31. The display in two (`display.cpp`): `collide()` (was `display()`) only places the objects
+    at their slots' y and works out the collisions; `drawRiver()` draws the river area from
+    what it leaves, `objRows()` (was `drawn()`: each object's rows, `ObjectRows`, was
+    `DrawnObject`). Each object's rows are coloured by its own slot's type (`ObjectRows::top`),
+    fetched while drawing; the bank's colour for every scanline (`scan_`, never read) is gone.
+    The ZX ports do the same (river_raid_zx: `collide` in both of a picture's frames, `display`
+    in the first only). The pictures the same frame by frame (games 1 and 7 `-wild`, PAL from
+    bridge 50: 180 000 frames).
 
 ## Next
 

@@ -2,14 +2,14 @@
 
 [English](DLI_REMOVAL.md) | Русский | [Українська](DLI_REMOVAL.uk.md) | [Deutsch](DLI_REMOVAL.de.md) | [Polski](DLI_REMOVAL.pl.md) | [Italiano](DLI_REMOVAL.it.md) | [Español](DLI_REMOVAL.es.md) | [中文](DLI_REMOVAL.zh.md) | [日本語](DLI_REMOVAL.ja.md)
 
-Ветки `dli_removal` и `dli_removed`. Цель — упрощённый вывод для портов на медленные машины
-(ZX Spectrum Next, TS-Conf): спрайты рисуются готовыми картинками в своих координатах,
-столкновения считаются по объектам, без построчной модели прерывания списка отображения (DLI).
-В `dli_removal` игра кадр за кадром остаётся такой же, как оригинал, и каждый шаг проверяется по
-оригиналу (`rr_oracle` на libatari800, `game_check`). `dli_removed` идёт на шаг дальше: DLI нет
+Ветки `dli_removal` и `dli_removed`. Цель — упрощённый вывод для портов на медленные машины (ZX
+Spectrum Next, TS-Conf, Pentagon, ZX Spectrum 128K): спрайты рисуются готовыми картинками в своих
+координатах, столкновения считаются по объектам, без построчной модели прерывания списка отображения
+(DLI). В `dli_removal` игра кадр за кадром остаётся такой же, как оригинал, и каждый шаг проверяется
+по оригиналу (`rr_oracle` на libatari800, `game_check`). `dli_removed` идёт на шаг дальше: DLI нет
 совсем, столкновения — простая геометрия, и она расходится с оригиналом на нескольких кадрах из
 тысячи (последняя часть, «Ветка `dli_removed`»). Порты для ZX
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) следуют `dli_removed`.
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) следуют `oop` (выросшей из `dli_removed`).
 
 ## Шаг 1: столкновения с берегом по строкам без украшений
 

@@ -2,14 +2,14 @@
 
 [English](DLI_REMOVAL.md) | [Русский](DLI_REMOVAL.ru.md) | [Українська](DLI_REMOVAL.uk.md) | [Deutsch](DLI_REMOVAL.de.md) | Polski | [Italiano](DLI_REMOVAL.it.md) | [Español](DLI_REMOVAL.es.md) | [中文](DLI_REMOVAL.zh.md) | [日本語](DLI_REMOVAL.ja.md)
 
-Gałęzie `dli_removal` i `dli_removed`. Celem jest prostsze wyświetlanie dla portów na wolne
-maszyny (ZX Spectrum Next, TS-Conf): sprite'y rysowane jako gotowe obrazki w swoich pozycjach,
-kolizje liczone dla każdego obiektu, bez modelu przerwania listy wyświetlania (DLI) linia po linii.
-W `dli_removal` gra pozostaje klatka po klatce taka sama jak oryginał, a każdy krok jest
-sprawdzany względem oryginału (`rr_oracle` na libatari800, `game_check`). `dli_removed` idzie krok
-dalej: nie ma DLI wcale, kolizje to zwykła geometria, która różni się od oryginału w kilku klatkach
-na tysiąc (ostatnia część, „Gałąź `dli_removed`”). Porty na ZX
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) idą za `dli_removed`.
+Gałęzie `dli_removal` i `dli_removed`. Celem jest prostsze wyświetlanie dla portów na wolne maszyny
+(ZX Spectrum Next, TS-Conf, Pentagon, ZX Spectrum 128K): sprite'y rysowane jako gotowe obrazki w
+swoich pozycjach, kolizje liczone dla każdego obiektu, bez modelu przerwania listy wyświetlania
+(DLI) linia po linii. W `dli_removal` gra pozostaje klatka po klatce taka sama jak oryginał, a
+każdy krok jest sprawdzany względem oryginału (`rr_oracle` na libatari800, `game_check`).
+`dli_removed` idzie krok dalej: nie ma DLI wcale, kolizje to zwykła geometria, która różni się od
+oryginału w kilku klatkach na tysiąc (ostatnia część, „Gałąź `dli_removed`”). Porty na ZX
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) idą za `oop` (wyrosłą z `dli_removed`).
 
 ## Krok 1: kolizje z brzegiem na liniach bez dekoracji
 

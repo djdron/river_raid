@@ -240,6 +240,15 @@ sostituiscono.
     l'aereo fantasma poteva uscirne; ora `Game::ghost` lo tiene sopra (X 33–215). Tutte le 17
     partite e `game_check` uguali tranne `ghost_wild_b60` (lì l'aereo volava oltre il
     playfield); `REFERENCE` è ora quel solo commit.
+31. Il display in due passi (`display.cpp`): `collide()` (era `display()`) mette solo gli
+    oggetti alla y dei loro slot e calcola le collisioni; `drawRiver()` disegna l'area del
+    fiume da ciò che lascia, `objRows()` (era `drawn()`: le righe di ogni oggetto,
+    `ObjectRows`, era `DrawnObject`). Le righe di ogni oggetto sono colorate dal tipo del suo
+    slot (`ObjectRows::top`), presi mentre si disegna; il colore della riva per ogni linea di
+    scansione (`scan_`, mai letto) non c'è più. I port ZX fanno lo stesso (river_raid_zx:
+    `collide` in entrambi i fotogrammi di un'immagine, `display` solo nel primo). Le immagini
+    uguali fotogramma per fotogramma (partite 1 e 7 `-wild`, PAL dal ponte 50: 180 000
+    fotogrammi).
 
 ## Prossimi passi
 

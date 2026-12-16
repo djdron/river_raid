@@ -2,13 +2,13 @@
 
 [English](DLI_REMOVAL.md) | [Русский](DLI_REMOVAL.ru.md) | [Українська](DLI_REMOVAL.uk.md) | [Deutsch](DLI_REMOVAL.de.md) | [Polski](DLI_REMOVAL.pl.md) | [Italiano](DLI_REMOVAL.it.md) | [Español](DLI_REMOVAL.es.md) | [中文](DLI_REMOVAL.zh.md) | 日本語
 
-ブランチ `dli_removal` と `dli_removed`。目的は、遅いマシン（ZX Spectrum Next、TS-Conf）への移植のための
+ブランチ `dli_removal` と `dli_removed`。目的は、遅いマシン（ZX Spectrum Next、TS-Conf、Pentagon、ZX Spectrum 128K）への移植のための
 より単純な表示です。スプライトは出来上がった絵としてその位置に描き、衝突は物体ごとに計算し、ディスプレイリスト
 割り込み（DLI）を走査線ごとにモデル化しません。`dli_removal` ではゲームはフレームごとに元のゲームと同じままで、
 各段階を元のゲームと照合します（libatari800 上の `rr_oracle`、`game_check`）。`dli_removed` はさらに一歩
 進みます。DLI はまったくなく、衝突は単純な幾何で、1000 フレームに数フレーム元のゲームと違います（最後の部分
 「ブランチ `dli_removed`」）。ZX の移植（[river_raid_zx](https://github.com/djdron/river_raid_zx)）は
-`dli_removed` に従っています。
+`oop`（`dli_removed` から派生） に従っています。
 
 ## 段階 1：装飾のない行での岸との衝突
 

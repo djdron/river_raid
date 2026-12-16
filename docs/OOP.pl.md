@@ -224,6 +224,14 @@ zastępują.
     (takty 32–223). Opuścić go mógł tylko samolot-duch; `Game::ghost` trzyma go teraz nad nim (X
     33–215). Wszystkie 17 przebiegów i `game_check` bez zmian poza `ghost_wild_b60` (tam samolot
     wylatywał poza playfield); `REFERENCE` to teraz sam ten commit.
+31. Wyświetlanie w dwóch krokach (`display.cpp`): `collide()` (było `display()`) tylko ustawia
+    obiekty na y ich slotów i liczy kolizje; `drawRiver()` rysuje obszar rzeki z tego, co tamto
+    zostawia, `objRows()` (było `drawn()`: wiersze każdego obiektu, `ObjectRows`, było
+    `DrawnObject`). Wiersze każdego obiektu są barwione według typu jego własnego slotu
+    (`ObjectRows::top`), kolory brane przy rysowaniu; kolor brzegu dla każdej linii obrazu
+    (`scan_`, nigdy nieczytany) zniknął. Porty ZX robią tak samo (river_raid_zx: `collide` w
+    obu klatkach obrazu, `display` tylko w pierwszej). Obrazy te same klatka po klatce (gry 1 i
+    7 `-wild`, PAL od mostu 50: 180 000 klatek).
 
 ## Dalej
 

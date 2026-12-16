@@ -243,6 +243,15 @@ código que sustituyen.
     playfield (ciclos 32–223). Solo el avión fantasma podía salir de él; ahora `Game::ghost` lo
     mantiene encima (X 33–215). Los 17 recorridos y `game_check` iguales salvo `ghost_wild_b60`
     (allí el avión salía del playfield); `REFERENCE` es ahora solo ese commit.
+31. La pantalla en dos pasos (`display.cpp`): `collide()` (antes `display()`) solo coloca los
+    objetos en la y de sus huecos y calcula las colisiones; `drawRiver()` dibuja la zona del
+    río a partir de lo que deja, `objRows()` (antes `drawn()`: las filas de cada objeto,
+    `ObjectRows`, antes `DrawnObject`). Las filas de cada objeto se colorean por el tipo de su
+    propio hueco (`ObjectRows::top`), tomados al dibujar; el color de la orilla de cada línea
+    de barrido (`scan_`, nunca leído) ya no está. Los ports ZX hacen lo mismo (river_raid_zx:
+    `collide` en los dos fotogramas de una imagen, `display` solo en el primero). Las imágenes
+    iguales fotograma a fotograma (partidas 1 y 7 `-wild`, PAL desde el puente 50: 180 000
+    fotogramas).
 
 ## Lo siguiente
 

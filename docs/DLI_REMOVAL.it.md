@@ -3,14 +3,14 @@
 [English](DLI_REMOVAL.md) | [Русский](DLI_REMOVAL.ru.md) | [Українська](DLI_REMOVAL.uk.md) | [Deutsch](DLI_REMOVAL.de.md) | [Polski](DLI_REMOVAL.pl.md) | Italiano | [Español](DLI_REMOVAL.es.md) | [中文](DLI_REMOVAL.zh.md) | [日本語](DLI_REMOVAL.ja.md)
 
 Branch `dli_removal` e `dli_removed`. Lo scopo è una visualizzazione più semplice per i port su
-macchine lente (ZX Spectrum Next, TS-Conf): sprite disegnati come immagini pronte nelle loro
-posizioni, collisioni calcolate per oggetto, nessun modello riga per riga dell'interrupt della
-display list (DLI). In `dli_removal` il gioco resta lo stesso dell'originale fotogramma per
-fotogramma, e ogni passo è verificato contro l'originale (`rr_oracle` su libatari800,
-`game_check`). `dli_removed` va un passo oltre: niente DLI, le collisioni come semplice geometria,
-che differisce dall'originale in pochi fotogrammi su mille (l'ultima parte, «Branch
-`dli_removed`»). I port per ZX ([river_raid_zx](https://github.com/djdron/river_raid_zx)) seguono
-`dli_removed`.
+macchine lente (ZX Spectrum Next, TS-Conf, Pentagon, ZX Spectrum 128K): sprite disegnati come
+immagini pronte nelle loro posizioni, collisioni calcolate per oggetto, nessun modello riga per
+riga dell'interrupt della display list (DLI). In `dli_removal` il gioco resta lo stesso
+dell'originale fotogramma per fotogramma, e ogni passo è verificato contro l'originale
+(`rr_oracle` su libatari800, `game_check`). `dli_removed` va un passo oltre: niente DLI, le
+collisioni come semplice geometria, che differisce dall'originale in pochi fotogrammi su mille
+(l'ultima parte, «Branch `dli_removed`»). I port per ZX
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) seguono `oop` (nato da `dli_removed`).
 
 ## Passo 1: collisioni con la riva sulle righe senza decorazioni
 
