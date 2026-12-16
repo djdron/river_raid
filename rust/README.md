@@ -22,7 +22,7 @@ The C++ port of branch `oop` (`port/src`, `port/game/river_raid.cpp`) carried ov
 ```
 cd rust
 cargo build --release                                       # with an installed SDL3
-cargo build --release --features river-raid/build-from-source   # SDL3 built from its source (needs CMake)
+cargo build --release --features river-raid/build-from-source   # SDL3 built from its source (needs CMake; settings: sdl3_build.cmake)
 target/release/river_raid ../rom/River_Raid.rom
 ```
 
