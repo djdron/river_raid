@@ -270,8 +270,11 @@ código que sustituyen.
     allá de $FF al desplazarse, `frameCount`, `selectDelay` 0 -> $FF, la bandera del corredor
     (0 -> $FF en la sección antes de un puente, el bit 7 acerca la orilla), el temporizador del
     proyectil $FF -> 0 (disparo). Cada una es ahora `x = lo(x ± 1)`, y la compilación no informa
-    de nada: desde aquí una compilación así solo muestra una vuelta no querida. Las 17 ejecuciones
-    iguales.
+    de nada: desde aquí una compilación así solo muestra una vuelta no querida. Los `uint8_t()`
+    explícitos de una suma, una resta o un desplazamiento que pierde bits también pasaron a
+    `lo()` (30 sitios: las posiciones del tanque, el proyectil y el misil, los relojes de los
+    sprites, las filas de los objetos, `Fixed8`, los desplazamientos del sonido); `uint8_t()` se
+    queda donde solo cambia el tipo. Las 17 ejecuciones iguales.
 
 ## Lo siguiente
 

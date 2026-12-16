@@ -18,6 +18,7 @@
 // the bridge's road rows, the two greens), so it never changes on screen.
 #include <algorithm>
 
+#include "fixed.h"
 #include "game.h"
 #include "objects.h"
 #include "river_draw.h"
@@ -122,7 +123,7 @@ bool rowTouches(uint8_t bits, int count, uint8_t hpos, uint8_t size, const Shore
 	if (!bits || !shores) return false;
 	const int w = dotWidth(size);
 	const BitEnds &ends = kBitEnds;   // dot k of the row is bit count - 1 - k
-	const uint8_t d = uint8_t(hpos + (count - 1 - ends.high[bits]) * w), e = uint8_t(hpos + (count - ends.low[bits]) * w);
+	const uint8_t d = lo(hpos + (count - 1 - ends.high[bits]) * w), e = lo(hpos + (count - ends.low[bits]) * w);
 	const LineGaps g = gapsOf(*shores);
 	auto inside = [&](const Gap &p) { return d >= p.s && p.e >= e; };
 	auto over = [&](const Gap &p) { return d < p.e && p.s < e; };
@@ -159,7 +160,7 @@ void Game::collide() {
 		case 1: bits = spriteRow(1, l); hpos = belowRiver ? 0 : objs.tank.x; break;
 		case 2: bits = spriteRow(2, l); hpos = plane_.x; break;
 		case 4: bits = spriteRow(4, l); hpos = belowRiver ? 0 : objs.missile.x; size = 1; break;
-		default: bits = spriteRow(5, l); hpos = uint8_t(plane_.x + 4); break;
+		default: bits = spriteRow(5, l); hpos = lo(plane_.x + 4); break;
 		}
 	};
 	auto pfAt = [&](int l) -> const Shores * {
@@ -265,7 +266,7 @@ void Game::collide() {
 		for (int n = objs.firstSlot; n < kSlots; n++) {
 			const Slot &sl = objs.slot[size_t(n)];
 			const int start = std::max<int>(sl.y, 0x5D);
-			const int row = uint8_t(sl.y + rom_.objectHeight(sl.type) - start);
+			const int row = lo(sl.y + rom_.objectHeight(sl.type) - start);
 			if (row >= 0x80) continue;
 			const int x0 = start + 3;
 			if (x0 > 0xFF) break;

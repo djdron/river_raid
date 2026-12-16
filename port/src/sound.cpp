@@ -56,12 +56,12 @@ void Sounds::drive(PokeyRegs &p, const SoundContext &c, const std::function<uint
 			eventTime = --time;
 			uint8_t beep = 0;
 			if (c.plane.fuel < 0x04) {                  // almost empty: a tone falling with the fuel
-				beep = uint8_t((c.plane.fuel << 2) | (c.plane.fuelFrac >> 6));
+				beep = lo((c.plane.fuel << 2) | (c.plane.fuelFrac >> 6));
 				beep = uint8_t(lo((beep ^ 0xFF) + 0x20) << 1);
 			}
 			if (beep == 0 && time >= 0x1C) beep = time;   // the first frames of each 63
 			if (beep) {                           // B326
-				pitch = last = uint8_t(beep << 1);
+				pitch = last = lo(beep << 1);
 				control = 0xAF;
 				engine = false;
 			}
@@ -100,8 +100,8 @@ void Sounds::drive(PokeyRegs &p, const SoundContext &c, const std::function<uint
 	pitch = 0;
 	if (const uint8_t t = fire) {          // B386: firing, rising
 		fire--;
-		const uint8_t twice = uint8_t(lo(0x1C - t) << 1);
-		pitch = lo(uint8_t(twice << 1) + twice + (twice >> 7));   // 6 times, with the carry of the shift
+		const uint8_t twice = lo(lo(0x1C - t) << 1);
+		pitch = lo(lo(twice << 1) + twice + (twice >> 7));   // 6 times, with the carry of the shift
 		control = 0xA8;
 	}
 	if (bonus) {                           // B399: a bonus life

@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "fixed.h"
+
 namespace rr {
 namespace {
 
@@ -32,7 +34,7 @@ uint8_t lineBankColour(const Rom &rom, const RiverState &s, const Objects &o) {
 		const Slot &sl = o.slot[size_t(n)];
 		if (!(sl.flags & slotflag::kBridge)) continue;
 		const uint8_t height = rom.objectHeight(sl.type);
-		const uint8_t row = uint8_t(sl.y + height - (kEntryScanline + 1));
+		const uint8_t row = lo(sl.y + height - (kEntryScanline + 1));
 		if (row <= height && row < 0x80) return rom.roadColour(row);
 	}
 	return bankColour(s, o);
@@ -48,7 +50,7 @@ void drawScreenLine(const Rom &rom, const RiverState &s, const Objects &o, const
 	for (int k = o.firstSlot; k < kSlots; k++) {
 		const Slot &sl = o.slot[k];
 		const uint8_t height = rom.objectHeight(sl.type);
-		const uint8_t row = uint8_t(sl.y + height - kEntryScanline);
+		const uint8_t row = lo(sl.y + height - kEntryScanline);
 		if (row > height || row >= 0x80) continue;
 		if (sl.flags & slotflag::kBridge) bank = rom.roadColour(row);   // bridge: road
 		const int frame = sl.kind + ((sl.flags & slotflag::kFacingLeft) ? 0x10 : 0);

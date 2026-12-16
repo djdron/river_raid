@@ -34,7 +34,7 @@ bool Console::keys(bool active, bool keyDown) {
 
 bool Console::attractTimerTick() {
 	if (!attractTimer || (frameCount & 7)) return false;
-	attractTimer = uint8_t(attractTimer - 1);
+	attractTimer = lo(attractTimer - 1);
 	if (attractTimer) return false;
 	attractTimer = 0xFF;
 	return true;

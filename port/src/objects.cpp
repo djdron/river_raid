@@ -26,10 +26,10 @@ inline uint8_t subtractWithBorrow(uint8_t a, uint8_t b, int &carry) {
 // One step left or right, wrapping round the screen (A2CA)
 void step(Slot &obj) {
 	if (obj.flags & slotflag::kFacingLeft) {
-		obj.x = uint8_t(obj.x - 1);
+		obj.x = lo(obj.x - 1);
 		if (obj.x < 0x2C) obj.x = 0xD4;
 	} else {
-		obj.x = uint8_t(obj.x + 1);
+		obj.x = lo(obj.x + 1);
 		if (obj.x >= 0xD5) obj.x = 0x2C;
 	}
 }

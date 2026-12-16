@@ -273,7 +273,11 @@ den sie ersetzen.
     `frameCount`, `selectDelay` 0 -> $FF, das Flag des Korridors (0 -> $FF im Abschnitt vor einer
     Brücke, Bit 7 zieht das Ufer heran), der Timer der Granate $FF -> 0 (Schuss). Jeder ist jetzt
     `x = lo(x ± 1)`, und der Build meldet nichts: von hier an zeigt ein solcher Build nur einen
-    ungewollten Überlauf. Alle 17 Läufe gleich.
+    ungewollten Überlauf. Die
+    ausdrücklichen `uint8_t()` einer Summe, einer Differenz oder einer Verschiebung, die Bits
+    verliert, wurden ebenfalls `lo()` (30 Stellen: die Lage von Panzer, Granate und Rakete, die
+    Takte der Sprites, die Reihen der Objekte, `Fixed8`, die Verschiebungen im Ton); `uint8_t()`
+    bleibt, wo sich nur der Typ ändert. Alle 17 Läufe gleich.
 
 ## Als Nächstes
 

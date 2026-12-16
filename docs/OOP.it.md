@@ -268,7 +268,11 @@ sostituiscono.
     scorrimento, `frameCount`, `selectDelay` 0 -> $FF, il flag del corridoio (0 -> $FF nella
     sezione prima di un ponte, il bit 7 tira la riva), il timer del proiettile $FF -> 0 (sparo).
     Ognuno ora è `x = lo(x ± 1)`, e la build non segnala nulla: da qui in poi una build così
-    mostra solo un giro non voluto. Tutte le 17 esecuzioni uguali.
+    mostra solo un giro non voluto. Anche gli
+    `uint8_t()` espliciti di una somma, una differenza o uno scorrimento che perde bit sono
+    diventati `lo()` (30 punti: le posizioni del carro armato, del proiettile e del missile, i
+    clock degli sprite, le file degli oggetti, `Fixed8`, gli scorrimenti del suono); `uint8_t()`
+    resta dove cambia solo il tipo. Tutte le 17 esecuzioni uguali.
 
 ## Prossimi passi
 

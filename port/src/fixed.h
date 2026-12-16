@@ -23,11 +23,11 @@ struct Fixed8 {
 	}
 	bool subFrac(uint8_t f) {               // fraction only; true if it borrowed
 		const bool borrow = frac < f;
-		frac = uint8_t(frac - f);
+		frac = lo(frac - f);
 		return borrow;
 	}
-	void add(uint8_t w, uint8_t f) { const bool c = addFrac(f); whole = uint8_t(whole + w + c); }
-	void sub(uint8_t w, uint8_t f) { const bool b = subFrac(f); whole = uint8_t(whole - w - b); }
+	void add(uint8_t w, uint8_t f) { const bool c = addFrac(f); whole = lo(whole + w + c); }
+	void sub(uint8_t w, uint8_t f) { const bool b = subFrac(f); whole = lo(whole - w - b); }
 };
 
 // One byte of BCD addition with carry in and out (ADC in decimal mode, for valid BCD).

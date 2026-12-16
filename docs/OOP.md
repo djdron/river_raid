@@ -243,8 +243,10 @@ replace.
     bytes going round unwritten, all meant: the objects' y past $FF at the scroll, `frameCount`,
     `selectDelay` 0 -> $FF, the corridor's flag (0 -> $FF on the section before a bridge, bit 7
     pulls the bank in), the shell's timer $FF -> 0 (fire). Each is `x = lo(x ± 1)` now, and the
-    build reports nothing: from here on such a build shows only a wrap nobody meant. All 17 runs
-    the same.
+    build reports nothing: from here on such a build shows only a wrap nobody meant. The explicit
+    `uint8_t()` of a sum, a difference or a shift that drops bits became `lo()` too (30 places:
+    the tank's, shell's and missile's positions, the sprites' clocks, the objects' rows, `Fixed8`,
+    the sound's shifts); `uint8_t()` stays where only the type changes. All 17 runs the same.
 
 ## Next
 

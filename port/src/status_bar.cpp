@@ -2,6 +2,8 @@
 
 #include <cstring>
 
+#include "fixed.h"
+
 namespace rr {
 namespace {
 
@@ -95,7 +97,7 @@ void Scroller::step(bool attract) {
 		fineScroll = 0;
 		return;
 	}
-	uint8_t logo = uint8_t(logoX - 1);   // the logo moves 1 colour clock per frame with the text
+	uint8_t logo = lo(logoX - 1);   // the logo moves 1 colour clock per frame with the text
 	if (fineScroll == 0) {
 		// next character: 8 frames per character
 		textLo++;
@@ -132,7 +134,7 @@ void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPane
 		const uint8_t colour = rom.logoColour(6 - k);
 		const int y = layout.scrollerTop + k;
 		for (int bit = 0; bit < 6; bit++) plot(screen, y, columnOf(logoX) + bit * 8, 8, colour);
-		const int p2 = uint8_t(logoX + 0x15 - k);
+		const int p2 = lo(logoX + 0x15 - k);
 		plot(screen, y, columnOf(p2), 16, colour);
 	}
 

@@ -248,7 +248,11 @@ zastępują.
     przewijaniu, `frameCount`, `selectDelay` 0 -> $FF, flaga korytarza (0 -> $FF na odcinku przed
     mostem, bit 7 ściąga brzeg), licznik pocisku $FF -> 0 (strzał). Każde to teraz
     `x = lo(x ± 1)`, a build niczego nie zgłasza: odtąd taki build pokaże tylko niezamierzone
-    przejście. Wszystkie 17 przebiegów te same.
+    przejście. Jawne `uint8_t()` sumy,
+    różnicy lub przesunięcia, które gubi bity, też stały się `lo()` (30 miejsc: położenia
+    czołgu, pocisku i rakiety, takty sprite'ów, rzędy obiektów, `Fixed8`, przesunięcia w
+    dźwięku); `uint8_t()` zostało tam, gdzie zmienia się tylko typ. Wszystkie 17 przebiegów te
+    same.
 
 ## Dalej
 
