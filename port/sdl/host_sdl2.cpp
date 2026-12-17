@@ -113,6 +113,7 @@ struct Host::Impl {
 	SDL_AudioDeviceID audio = 0;
 	int width = 0, height = 0, sampleRate = 0;
 	int16_t lastSample = 0;   // playSound's last
+	std::function<void()> liveResize;   // onLiveResize's
 	int viewX = 0, viewY = 0, viewW = 0, viewH = 0;   // the part shown
 	double pixelAspect = 1;
 	std::vector<uint32_t> pixels;
@@ -184,8 +185,11 @@ struct Host::Impl {
 
 Host::Host() : impl_(std::make_unique<Impl>()) {}
 
+static int SDLCALL liveResizeWatch(void *data, SDL_Event *e);
+
 Host::~Host() {
 	Impl &h = *impl_;
+	if (h.liveResize) SDL_DelEventWatch(liveResizeWatch, &h.liveResize);
 	for (SDL_GameController *p : h.pads) SDL_GameControllerClose(p);
 	if (h.audio) SDL_CloseAudioDevice(h.audio);
 	if (h.sharp) SDL_DestroyTexture(h.sharp);
@@ -536,6 +540,18 @@ void Host::playSound(const int16_t *samples, size_t count) {
 	if (SDL_GetQueuedAudioSize(h.audio) > sizeof(int16_t) * size_t(h.sampleRate) / 5) SDL_ClearQueuedAudio(h.audio);
 	SDL_QueueAudio(h.audio, samples, Uint32(count * sizeof(int16_t)));
 	h.lastSample = samples[count - 1];
+}
+
+static int SDLCALL liveResizeWatch(void *data, SDL_Event *e) {
+	auto *f = static_cast<std::function<void()> *>(data);
+	if (e->type == SDL_WINDOWEVENT && e->window.event == SDL_WINDOWEVENT_EXPOSED && *f) (*f)();
+	return 1;
+}
+
+void Host::onLiveResize(std::function<void()> f) {
+	Impl &h = *impl_;
+	if (!h.liveResize) SDL_AddEventWatch(liveResizeWatch, &h.liveResize);
+	h.liveResize = std::move(f);
 }
 
 void Host::padSound(size_t samples) {

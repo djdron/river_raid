@@ -11,15 +11,15 @@
 //!   arrows or W A S D: joystick; Ctrl, Z, X: fire; F4 or Enter: START; F3: SELECT; F2: OPTION;
 //!   Space: a key of the Atari keyboard (pause); F, F11 or Alt+Enter: full screen; Esc: leave it;
 //!   C / V: NTSC / PAL colours, Altirra / atari800 colour model; O: picture only / whole frame;
-//!   P: the other machine (NTSC / PAL); L: scaling; G: how the river area is drawn (into the
-//!   picture's pixels / by the GPU's sprites); F7 / F8: save the state / go back to it.
+//!   P: the other machine (NTSC / PAL); L: scaling; G: how the river area is drawn (by the GPU's
+//!   sprites / into the picture's pixels); F7 / F8: save the state / go back to it.
 //!   Gamepads: D-pad or left stick: joystick; A, B, Y or the right trigger: fire; X: pause;
 //!   Start: START; Back: SELECT; RB / LB: save / load; LT: the next scaling; Back and Start
 //!   together: the other machine.
 //!   -fullscreen_exclusive: full screen switches the display to 60 Hz (PAL: 50) or a multiple
 //!   of it, the one nearest the desktop's rate, where it has such a mode.
-//!   -render buffer|sprites: the river area drawn into the picture's pixels (buffer, the default)
-//!   or put together by the GPU from textures (sprites; sprite_render.rs).
+//!   -render sprites|buffer: the river area put together by the GPU from textures (sprites, the
+//!   default; sprite_render.rs) or drawn into the picture's pixels (buffer).
 //!   -stats: renderer, display rate, frame rate and timings once a second.
 //!   -shot file.bmp:N[:start@F]: (testing) runs N frames, START pressed at frame F, then fire and
 //!   up held, saves the picture and quits.
@@ -302,8 +302,8 @@ fn read_pad(p: &Gamepad) -> Pad {
 }
 
 /// Joystick and console keys from the keyboard and up to two gamepads.
-fn read_controls(keys: &sdl3::keyboard::KeyboardState, pads: &[Pad], sticks: &mut [AnalogStick; 2], pad_console: bool) -> Input {
-	let held = |s: Scancode| keys.is_scancode_pressed(s);
+fn read_controls(pads: &[Pad], sticks: &mut [AnalogStick; 2], pad_console: bool) -> Input {
+	let held = key_held;
 	let mut k = 0x0F;
 	if held(Scancode::Up) || held(Scancode::W) {
 		k &= !1;
@@ -397,7 +397,7 @@ fn main() {
 	let mut shot_path: Option<String> = None;
 	let mut shot_frame: i64 = 0;
 	let mut shot_start: i64 = -1;
-	let mut gpu = false; // -render sprites: the river area by the GPU's sprites (G switches)
+	let mut gpu = true; // -render buffer|sprites: the river area by the GPU's sprites (the default) or into the pixels (G switches)
 	let mut check_render: i64 = 0; // testing: -check_render N[:start@F]
 	let mut check_start: i64 = -1;
 	let mut seed =
@@ -434,7 +434,7 @@ fn main() {
 			}
 			"-render" => {
 				i += 1;
-				gpu = args.get(i).map(|s| s.as_str()) == Some("sprites");
+				gpu = args.get(i).map(|s| s.as_str()) != Some("buffer");
 			}
 			"-check_render" => {
 				i += 1;
@@ -693,7 +693,11 @@ fn main() {
 		return;
 	}
 
-	'running: loop {
+	// One pass: the events, the frames due, the sound, the picture. live: from the event watch
+	// while the system holds the window (moving or resizing it on Windows, resizing on macOS),
+	// so the picture follows the window and the game goes on: no new events, no waiting for a
+	// frame. False: quit.
+	let pass = std::cell::RefCell::new(|live: bool, evs: Vec<Event>| -> bool {
 		// gamepads: the ones connected, in order
 		if let Some(gs) = &gamepad_sys {
 			if let Ok(ids) = gs.gamepads() {
@@ -733,9 +737,9 @@ fn main() {
 		pad_held = held;
 
 		pointer.watch(&mouse, canvas.window_mut(), view(border, pal), tv.pixel_aspect());
-		for e in events.poll_iter() {
+		for e in evs {
 			match e {
-				Event::Quit { .. } => break 'running,
+				Event::Quit { .. } => return false,
 				Event::MouseButtonDown { .. } => pointer.hide(&mouse),
 				Event::MouseMotion { .. } => pointer.moved(&mouse),
 				Event::KeyDown { keycode: Some(k), keymod, repeat: false, .. } => {
@@ -825,14 +829,14 @@ fn main() {
 		if stalled {
 			pending = pending.max(1.0);
 		}
-		if pending < 1.0 && !vsync_paced {
+		if pending < 1.0 && !vsync_paced && !live {
 			// no new frame yet: wait for it instead of drawing the same picture again
 			std::thread::sleep(Duration::from_secs_f64((1.0 - pending) / pace.rate));
-			continue;
+			return true;
 		}
 		if pending >= 1.0 {
 			let t0 = Instant::now();
-			let input = read_controls(&events.keyboard_state(), &pad_state, &mut sticks, pad_console);
+			let input = read_controls(&pad_state, &mut sticks, pad_console);
 			while pending >= 1.0 {
 				atari.frame(&input);
 				pending -= 1.0;
@@ -889,6 +893,19 @@ fn main() {
 			);
 			stats = Stats::default();
 			stats_since = now;
+		}
+		true
+	});
+	let _live_resize = on_live_resize(|| {
+		// (not from within a pass)
+		if let Ok(mut pass) = pass.try_borrow_mut() {
+			pass(true, Vec::new());
+		}
+	});
+	loop {
+		let evs: Vec<Event> = events.poll_iter().collect();
+		if !(pass.borrow_mut())(false, evs) {
+			break;
 		}
 	}
 }

@@ -569,7 +569,7 @@ int main(int argc, char **argv) {
 	host::Filter filter = host::Filter::Sharp;   // -filter (L switches)
 	bool showStats = false;    // -stats: the display's rate, frames and pictures a second, to stderr
 	bool sound = false;        // -sound: the attract mode with sound (M switches)
-	bool gpu = false;          // -render sprites: the river area by the GPU's sprites (G switches)
+	bool gpu = true;           // -render buffer|sprites: the river area by the GPU's sprites (the default) or into the pixels (G switches)
 	long checkRender = 0;      // testing: -check_render N: N frames drawn both ways, compared
 	bool border = false;       // -border: the whole frame with its black border (O switches)
 	bool palColours = true;    // colours of a PAL machine (C switches to NTSC)
@@ -584,7 +584,7 @@ int main(int argc, char **argv) {
 		if (!std::strcmp(argv[i], "-pal")) pal = palColours = true;
 		else if (!std::strcmp(argv[i], "-border")) border = true;
 		else if (!std::strcmp(argv[i], "-sound")) sound = true;
-		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = !std::strcmp(argv[++i], "sprites");
+		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = std::strcmp(argv[++i], "buffer") != 0;
 		else if (!std::strcmp(argv[i], "-check_render") && i + 1 < argc) checkRender = std::atol(argv[++i]);
 		else if (!std::strcmp(argv[i], "-stats")) showStats = true;
 		else if (!std::strcmp(argv[i], "-filter") && i + 1 < argc) {
@@ -726,7 +726,123 @@ int main(int argc, char **argv) {
 	if (shotPath)
 		for (long f = 0; f < shotFrame; f++) attract.frame();
 
-	for (bool running = true; running;) {
+	// One pass: the frames due, the sound, the picture. live: from the event watch while the
+	// system holds the window (moving or resizing it on Windows, resizing on macOS), so the
+	// picture follows the window and the game goes on: no events read, no waiting for a frame.
+	bool running = true, inPass = false;
+	auto pass = [&](bool live) {
+		const uint64_t now = host::Host::ticksNs();
+		// A stall (the system holding the window: switching windows, moving it): one frame's
+		// time, not the frames missed in a burst; the sound queue (played out meanwhile) topped up
+		// to 50 ms below
+		const bool stalled = now - last > kStallNs && !shotPath;
+		const double gap = double(now - last) / 1e9;
+		last = now;
+		// The pace of the game's own (host::paceFor): on a display whose rate is a multiple of the
+		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
+		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
+		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
+		const bool vsyncPaced = vsync.paced(pace, now);
+		const double dt = stalled ? 1 / pace.rate : gap;
+		const double speed = paused || shotPath ? 0 : kSpeeds[speedIndex];
+		if (!vsyncPaced && !shotPath && speed == 0 && !live) {
+			// paused or stopped, and no wait in present(): about one pass per frame
+			const uint64_t frameNs = uint64_t(1e9 / pace.rate);
+			const uint64_t spent = host::Host::ticksNs() - lastPass;
+			if (spent < frameNs) host::Host::delayNs(frameNs - spent);
+		}
+		lastPass = host::Host::ticksNs();
+		if (speed != 0) {
+			// paced by the refreshes: the frames follow the whole refreshes that have come
+			if (vsyncPaced) pending += kSpeeds[speedIndex] * vsync.refreshes(dt, window.refreshRate()) / pace.refreshesPerFrame;
+			else pending += kSpeeds[speedIndex] * dt * pace.rate;
+			// sound: at x1 frame by frame; faster or slower, for the real time from the registers of
+			// the frame shown (the engine follows the speed). Backwards the same, after draw(),
+			// which sets the registers of the frame shown: the frames come in reverse order, so it
+			// sounds played backwards (a whistle rises, an explosion swells). The samples are not
+			// turned round: within a frame the registers hold still, so that would add nothing but a
+			// jump at every frame's edge, 60 a second, which rasps.
+			const bool normalSpeed = kSpeeds[speedIndex] == 1;
+			attract.setEngine(std::fabs(kSpeeds[speedIndex]));
+			if (kSpeeds[speedIndex] > 0 && !normalSpeed) attract.playFor(dt);
+			if (!vsyncPaced && std::fabs(pending) < 1 && !live) {
+				// No frame due yet and no wait in present() (a window on some systems, no vsync):
+				// wait for it instead of drawing the same picture again, as the game does, so each
+				// frame is drawn once, when it is due
+				if (kSpeeds[speedIndex] < 0 && back < attract.lines() - 1) attract.playFor(dt);
+				host::Host::delayNs(uint64_t((1 - std::fabs(pending)) / (std::fabs(speed) * pace.rate) * 1e9));
+				return;
+			}
+			for (; pending >= 1; pending--, statFrames++) {
+				if (back > 0) back--;   // replay lines already generated
+				else attract.frame(false, normalSpeed);
+			}
+			for (; pending <= -1; pending++) back++;
+		}
+		back = std::clamp(back, 0L, std::max(0L, attract.lines() - 1));
+		{
+			// at higher speeds or after a stall, playSound drops what is queued
+			std::vector<int16_t> &samples = attract.audio();
+			window.playSound(samples.data(), samples.size());
+			samples.clear();
+			if (stalled) window.padSound(size_t(kSampleRate * 0.05));
+		}
+		if (attract.lines() > 0 && back == attract.lines() - 1 && kSpeeds[speedIndex] < 0) pending = 0;
+
+		attract.draw(back, screen, !paused && !shotPath && kSpeeds[speedIndex] == 1);
+		if (!paused && !shotPath && kSpeeds[speedIndex] < 0 && back < attract.lines() - 1) attract.playFor(dt);
+		showPicture();
+
+		if (shotPath && std::strstr(shotPath, ".raw")) {   // screen buffer: 240 rows of 384 colour codes
+			if (FILE *f = std::fopen(shotPath, "wb")) {
+				std::fwrite(screen, 1, sizeof screen, f);
+				std::fclose(f);
+			}
+		} else if (shotPath) {
+			for (int i = 0; i < 3; i++) {             // let a resized window settle
+				for (host::Event e; window.poll(e);) {}
+				window.present();
+			}
+			window.savePicture(shotPath);
+		}
+		if (shotPath) running = false;
+		const uint64_t t1 = host::Host::ticksNs();
+		window.present();
+		const double refresh = window.refreshRate();
+		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
+		vsync.drawn(presentNs, refresh, host::Host::ticksNs());
+		statPictures++;
+		statPresent += presentNs;
+		if (showStats && now - statSince >= 1000000000) {
+			const double sec = double(now - statSince) / 1e9;
+			std::fprintf(stderr, "display %.2f Hz, %s, render %s; %.1f frames/s, %.1f pictures/s, drawing (incl. vsync wait) %.2f ms per picture\n", refresh,
+				vsyncPaced ? "paced by the refreshes" : "paced by the clock", gpu ? "sprites" : "buffer", statFrames / sec, statPictures / sec,
+				statPresent / 1e6 / std::max(statPictures, 1L));
+			statFrames = statPictures = 0;
+			statPresent = 0;
+			statSince = now;
+		}
+
+		char buf[256];
+		const long shown = attract.lines() - 1 - back;
+		// the newest bridge at the top of the screen or below it: the one on screen, or the one
+		// last passed (sections are much longer than the screen, so at most one is on it)
+		std::snprintf(buf, sizeof buf, "River Raid - bridge %d (level %d) - line %ld - speed x%g%s%s%s - %s, %s",
+			attract.bridge(shown), attract.level(shown), shown, kSpeeds[speedIndex], back ? " - looking back" : "", paused ? " - paused" : "", attract.sounds() ? " - sound" : "",
+			pal ? "PAL machine (50 Hz)" : "NTSC machine (60 Hz)", colours.c_str());
+		if (title != buf) {
+			title = buf;
+			window.setTitle(buf);
+		}
+	};
+	window.onLiveResize([&]() {
+		if (inPass || !running) return;
+		inPass = true;
+		pass(true);
+		inPass = false;
+	});
+
+	while (running) {
 		host::Event e;
 		while (window.poll(e)) {
 			using host::Key;
@@ -790,109 +906,9 @@ int main(int argc, char **argv) {
 			}
 		}
 
-		const uint64_t now = host::Host::ticksNs();
-		// A stall (the system holding the window: switching windows, moving it): one frame's
-		// time, not the frames missed in a burst; the sound queue (played out meanwhile) topped up
-		// to 50 ms below
-		const bool stalled = now - last > kStallNs && !shotPath;
-		const double gap = double(now - last) / 1e9;
-		last = now;
-		// The pace of the game's own (host::paceFor): on a display whose rate is a multiple of the
-		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
-		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
-		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
-		const bool vsyncPaced = vsync.paced(pace, now);
-		const double dt = stalled ? 1 / pace.rate : gap;
-		const double speed = paused || shotPath ? 0 : kSpeeds[speedIndex];
-		if (!vsyncPaced && !shotPath && speed == 0) {
-			// paused or stopped, and no wait in present(): about one pass per frame
-			const uint64_t frameNs = uint64_t(1e9 / pace.rate);
-			const uint64_t spent = host::Host::ticksNs() - lastPass;
-			if (spent < frameNs) host::Host::delayNs(frameNs - spent);
-		}
-		lastPass = host::Host::ticksNs();
-		if (speed != 0) {
-			// paced by the refreshes: the frames follow the whole refreshes that have come
-			if (vsyncPaced) pending += kSpeeds[speedIndex] * vsync.refreshes(dt, window.refreshRate()) / pace.refreshesPerFrame;
-			else pending += kSpeeds[speedIndex] * dt * pace.rate;
-			// sound: at x1 frame by frame; faster or slower, for the real time from the registers of
-			// the frame shown (the engine follows the speed). Backwards the same, after draw(),
-			// which sets the registers of the frame shown: the frames come in reverse order, so it
-			// sounds played backwards (a whistle rises, an explosion swells). The samples are not
-			// turned round: within a frame the registers hold still, so that would add nothing but a
-			// jump at every frame's edge, 60 a second, which rasps.
-			const bool normalSpeed = kSpeeds[speedIndex] == 1;
-			attract.setEngine(std::fabs(kSpeeds[speedIndex]));
-			if (kSpeeds[speedIndex] > 0 && !normalSpeed) attract.playFor(dt);
-			if (!vsyncPaced && std::fabs(pending) < 1) {
-				// No frame due yet and no wait in present() (a window on some systems, no vsync):
-				// wait for it instead of drawing the same picture again, as the game does, so each
-				// frame is drawn once, when it is due
-				if (kSpeeds[speedIndex] < 0 && back < attract.lines() - 1) attract.playFor(dt);
-				host::Host::delayNs(uint64_t((1 - std::fabs(pending)) / (std::fabs(speed) * pace.rate) * 1e9));
-				continue;
-			}
-			for (; pending >= 1; pending--, statFrames++) {
-				if (back > 0) back--;   // replay lines already generated
-				else attract.frame(false, normalSpeed);
-			}
-			for (; pending <= -1; pending++) back++;
-		}
-		back = std::clamp(back, 0L, std::max(0L, attract.lines() - 1));
-		{
-			// at higher speeds or after a stall, playSound drops what is queued
-			std::vector<int16_t> &samples = attract.audio();
-			window.playSound(samples.data(), samples.size());
-			samples.clear();
-			if (stalled) window.padSound(size_t(kSampleRate * 0.05));
-		}
-		if (attract.lines() > 0 && back == attract.lines() - 1 && kSpeeds[speedIndex] < 0) pending = 0;
-
-		attract.draw(back, screen, !paused && !shotPath && kSpeeds[speedIndex] == 1);
-		if (!paused && !shotPath && kSpeeds[speedIndex] < 0 && back < attract.lines() - 1) attract.playFor(dt);
-		showPicture();
-
-		if (shotPath && std::strstr(shotPath, ".raw")) {   // screen buffer: 240 rows of 384 colour codes
-			if (FILE *f = std::fopen(shotPath, "wb")) {
-				std::fwrite(screen, 1, sizeof screen, f);
-				std::fclose(f);
-			}
-		} else if (shotPath) {
-			for (int i = 0; i < 3; i++) {             // let a resized window settle
-				for (host::Event e; window.poll(e);) {}
-				window.present();
-			}
-			window.savePicture(shotPath);
-		}
-		if (shotPath) running = false;
-		const uint64_t t1 = host::Host::ticksNs();
-		window.present();
-		const double refresh = window.refreshRate();
-		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
-		vsync.drawn(presentNs, refresh, host::Host::ticksNs());
-		statPictures++;
-		statPresent += presentNs;
-		if (showStats && now - statSince >= 1000000000) {
-			const double sec = double(now - statSince) / 1e9;
-			std::fprintf(stderr, "display %.2f Hz, %s, render %s; %.1f frames/s, %.1f pictures/s, drawing (incl. vsync wait) %.2f ms per picture\n", refresh,
-				vsyncPaced ? "paced by the refreshes" : "paced by the clock", gpu ? "sprites" : "buffer", statFrames / sec, statPictures / sec,
-				statPresent / 1e6 / std::max(statPictures, 1L));
-			statFrames = statPictures = 0;
-			statPresent = 0;
-			statSince = now;
-		}
-
-		char buf[256];
-		const long shown = attract.lines() - 1 - back;
-		// the newest bridge at the top of the screen or below it: the one on screen, or the one
-		// last passed (sections are much longer than the screen, so at most one is on it)
-		std::snprintf(buf, sizeof buf, "River Raid - bridge %d (level %d) - line %ld - speed x%g%s%s%s - %s, %s",
-			attract.bridge(shown), attract.level(shown), shown, kSpeeds[speedIndex], back ? " - looking back" : "", paused ? " - paused" : "", attract.sounds() ? " - sound" : "",
-			pal ? "PAL machine (50 Hz)" : "NTSC machine (60 Hz)", colours.c_str());
-		if (title != buf) {
-			title = buf;
-			window.setTitle(buf);
-		}
+		inPass = true;
+		pass(false);
+		inPass = false;
 	}
 
 	return 0;

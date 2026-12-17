@@ -10,8 +10,8 @@
 //! or PgUp / PgDn along the river by hand; Backspace back to the newest line; B / Shift+B next /
 //! previous bridge (Alt: 10, Ctrl: 100); Home bridge 1; F1 / F2 / F3 sound test; F, F11 or
 //! Alt+Enter full screen; Esc leave it; C / V colours; O picture only / whole frame; L scaling;
-//! M sound on / off; G how the river area is drawn (into the picture's pixels / by the GPU's
-//! sprites, as -render buffer|sprites; sprite_render.rs). Testing: -check_render N draws N frames
+//! M sound on / off; G how the river area is drawn (by the GPU's sprites, the default / into
+//! the picture's pixels, as -render sprites|buffer; sprite_render.rs). Testing: -check_render N draws N frames
 //! both ways and compares them (exits 1 if any differ).
 
 use rr_core::game::{Game, Input, SkipState, Sound};
@@ -677,7 +677,7 @@ fn main() {
 	let mut os_path: Option<String> = None;
 	let mut shot_path: Option<String> = None;
 	let mut shot_frame: i64 = 0;
-	let mut gpu = false; // -render sprites: the river area by the GPU's sprites (G switches)
+	let mut gpu = true; // -render buffer|sprites: the river area by the GPU's sprites (the default) or into the pixels (G switches)
 	let mut check_render: i64 = 0; // testing: -check_render N: N frames drawn both ways, compared
 	let mut seed =
 		(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1) & 0xFFFF_FFFF) as u32;
@@ -737,7 +737,7 @@ fn main() {
 			}
 			"-render" => {
 				i += 1;
-				gpu = next.map(|s| s.as_str()) == Some("sprites");
+				gpu = next.map(|s| s.as_str()) != Some("buffer");
 			}
 			"-check_render" => {
 				i += 1;
@@ -870,11 +870,15 @@ fn main() {
 		}
 	}
 
-	'running: loop {
+	// One pass: the events, the frames due, the sound, the picture. live: from the event watch
+	// while the system holds the window (moving or resizing it on Windows, resizing on macOS),
+	// so the picture follows the window and the viewer goes on: no new events, no waiting for a
+	// frame. False: quit.
+	let pass = std::cell::RefCell::new(|live: bool, evs: Vec<Event>| -> bool {
 		pointer.watch(&mouse, canvas.window_mut(), view(border, pal), tv.pixel_aspect());
-		for e in events.poll_iter() {
+		for e in evs {
 			match e {
-				Event::Quit { .. } => break 'running,
+				Event::Quit { .. } => return false,
 				Event::MouseWheel { y, .. } => back += (y * 16.0) as i64,
 				Event::MouseButtonDown { .. } => pointer.hide(&mouse),
 				Event::MouseMotion { .. } => pointer.moved(&mouse),
@@ -988,7 +992,7 @@ fn main() {
 		let dt = if stalled { 1.0 / pace.rate } else { gap };
 		let vsync_paced = vsync.paced(&pace);
 		let moving = if paused || shot_path.is_some() { 0.0 } else { v };
-		if !vsync_paced && shot_path.is_none() && moving == 0.0 {
+		if !vsync_paced && shot_path.is_none() && moving == 0.0 && !live {
 			// paused or stopped, and no wait in present(): about one pass per frame
 			let frame = Duration::from_secs_f64(1.0 / pace.rate);
 			let spent = last_pass.elapsed();
@@ -1012,7 +1016,7 @@ fn main() {
 			if v > 0.0 && !normal {
 				attract.play_for(dt);
 			}
-			if !vsync_paced && pending.abs() < 1.0 {
+			if !vsync_paced && pending.abs() < 1.0 && !live {
 				// No frame due yet and no wait in present() (a window on some systems, no vsync): wait
 				// for it instead of drawing the same picture again, as the game does, so each frame is
 				// drawn once, when it is due
@@ -1020,7 +1024,7 @@ fn main() {
 					attract.play_for(dt);
 				}
 				std::thread::sleep(Duration::from_secs_f64((1.0 - pending.abs()) / (v.abs() * pace.rate)));
-				continue;
+				return true;
 			}
 			while pending >= 1.0 {
 				stat_frames += 1;
@@ -1080,7 +1084,7 @@ fn main() {
 					fail(TITLE, &format!("Cannot save {path}: {e}"));
 				}
 			}
-			break;
+			return false;
 		}
 		// drawing and presenting, with the wait for a refresh wherever the system has it
 		let t = Instant::now();
@@ -1135,6 +1139,19 @@ fn main() {
 		if t != title {
 			let _ = canvas.window_mut().set_title(&t);
 			title = t;
+		}
+		true
+	});
+	let _live_resize = on_live_resize(|| {
+		// (not from within a pass)
+		if let Ok(mut pass) = pass.try_borrow_mut() {
+			pass(true, Vec::new());
+		}
+	});
+	loop {
+		let evs: Vec<Event> = events.poll_iter().collect();
+		if !(pass.borrow_mut())(false, evs) {
+			break;
 		}
 	}
 }

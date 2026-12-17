@@ -320,7 +320,7 @@ int main(int argc, char **argv) {
 	const char *osPath = nullptr;
 	bool showStats = false;            // -stats: renderer, frame rate and timings once a second
 	bool sound = true;                 // -nosound: no sound output (to measure its cost)
-	bool gpu = false;                  // -render sprites: the river area by the GPU's sprites (G switches)
+	bool gpu = true;                   // -render buffer|sprites: the river area by the GPU's sprites (the default) or into the pixels (G switches)
 	long checkRender = 0;              // testing: -check_render N[:start@F]: both ways for N frames, compared
 	std::string checkScript;
 	const char *shotPath = nullptr;   // testing: -shot file.bmp:N[:script] saves frame N and quits
@@ -348,7 +348,7 @@ int main(int argc, char **argv) {
 		else if (!std::strcmp(argv[i], "-bridge") && i + 1 < argc) startBridge = std::atoi(argv[++i]);
 		else if (!std::strcmp(argv[i], "-stats")) showStats = true;
 		else if (!std::strcmp(argv[i], "-nosound")) sound = false;
-		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = !std::strcmp(argv[++i], "sprites");
+		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = std::strcmp(argv[++i], "buffer") != 0;
 		else if (!std::strcmp(argv[i], "-check_render") && i + 1 < argc) {
 			const std::string spec = argv[++i];
 			checkRender = std::atol(spec.c_str());
@@ -557,7 +557,93 @@ int main(int argc, char **argv) {
 	bool padHeld[4] = {};   // RB, LB, LT, Back and Start together, on any gamepad, last pass
 	AnalogStick sticks[2];       // the gamepads' left sticks
 
-	for (bool running = true; running;) {
+	// One pass: the frames due, the sound, the picture. live: from the event watch while the
+	// system holds the window (moving or resizing it on Windows, resizing on macOS), so the
+	// picture follows the window and the game goes on: no events read, no waiting for a frame.
+	bool running = true, inPass = false;
+	auto pass = [&](bool live) {
+		const uint64_t now = host::Host::ticksNs();
+		// A stall (the system holding the window: switching windows, moving it): the game goes on
+		// from now, one frame, not catching up the frames missed in a burst, and the sound queue
+		// (played out meanwhile) is topped up to its 50 ms, so it neither lags nor runs dry.
+		const bool stalled = now - last > kStallNs && !shotPath;
+		const double dt = stalled ? 0 : double(now - last) / 1e9;
+		last = now;
+		bool vsyncPaced = false;
+		if (!shotPath) {
+			const host::Pace pace = host::paceFor(displayRate(), tv.frameRate());
+			vsyncPaced = vsync.paced(pace, now);
+			// Drawing waits for the display's refresh (host::VsyncPacing): the frames follow the
+			// whole refreshes that have come, refreshesPerFrame each. Otherwise the clock.
+			if (vsyncPaced) pending += double(vsync.refreshes(dt, displayRate())) / pace.refreshesPerFrame;
+			else pending += dt * pace.rate;
+			if (stalled) pending = std::max(pending, 1.0);
+			if (pending < 1 && !vsyncPaced && !live) {
+				// No new frame yet (a display faster than 60 Hz, or no vsync): wait for it instead
+				// of drawing the same picture again.
+				host::Host::delayNs(uint64_t((1 - pending) / pace.rate * 1e9));
+				return;
+			}
+			if (pending >= 1) {
+				const uint64_t t0 = host::Host::ticksNs();
+				const rr::Input input = readControls(window, sticks, padConsole);
+				for (; pending >= 1; pending--) {
+					atari->frame(input);
+					stats.frames++;
+				}
+				stats.emulation += host::Host::ticksNs() - t0;
+			}
+		}
+		std::vector<int16_t> &samples = atari->audio();
+		window.playSound(samples.data(), samples.size());
+		if (!shotPath && sound) {
+			// The sound for the next frames: as many samples per second as the output plays.
+			// When the game runs at the display's rate rather than the Atari's, each frame's
+			// sound is resampled to its real length (the pitch follows the speed, 0.13% at
+			// 60 Hz); and the queue is kept near 50 ms, so the sound card's clock drifting
+			// against the display's neither starves nor fills it (at most 0.5% either way).
+			const double target = kSampleRate * 0.05;
+			const double queued = double(window.queuedSound());
+			const double correction = 1 + 0.005 * std::clamp((target - queued) / target, -1.0, 1.0);
+			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(displayRate(), tv.frameRate()).rate * correction);
+			if (stalled) window.padSound(size_t(target));
+		}
+		samples.clear();
+
+		showPicture();
+		atari->setRender(!gpu, gpu);
+		if (shotPath) {
+			for (int i = 0; i < 3; i++) {             // let a resized window settle
+				for (host::Event settle; window.poll(settle);) {}
+				window.present();
+			}
+			window.savePicture(shotPath);
+			running = false;
+		}
+		const uint64_t t1 = host::Host::ticksNs();
+		window.present();
+		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
+		vsync.drawn(presentNs, displayRate(), host::Host::ticksNs());
+		stats.present += presentNs;
+		stats.pictures++;
+		if (showStats && now - stats.since >= 1000000000) {
+			const double sec = double(now - stats.since) / 1e9;
+			std::fprintf(stderr, "display %.2f Hz, %s, render %s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
+				displayRate(), vsyncPaced ? "paced by the refreshes" : "paced by the clock", gpu ? "sprites" : "buffer",
+				stats.frames / sec, stats.pictures / sec, stats.emulation / 1e6 / std::max(1L, stats.pictures),
+				stats.present / 1e6 / std::max(1L, stats.pictures), 1000.0 * double(window.queuedSound()) / kSampleRate);
+			stats = Stats();
+			stats.since = now;
+		}
+	};
+	window.onLiveResize([&]() {
+		if (inPass || !running) return;
+		inPass = true;
+		pass(true);
+		inPass = false;
+	});
+
+	while (running) {
 		{
 			// gamepad: RB saves the state, LB goes back to it, LT the next scaling, Back and Start
 			// the other machine (on pressing)
@@ -615,79 +701,9 @@ int main(int argc, char **argv) {
 			}
 		}
 
-		const uint64_t now = host::Host::ticksNs();
-		// A stall (the system holding the window: switching windows, moving it): the game goes on
-		// from now, one frame, not catching up the frames missed in a burst, and the sound queue
-		// (played out meanwhile) is topped up to its 50 ms, so it neither lags nor runs dry.
-		const bool stalled = now - last > kStallNs && !shotPath;
-		const double dt = stalled ? 0 : double(now - last) / 1e9;
-		last = now;
-		bool vsyncPaced = false;
-		if (!shotPath) {
-			const host::Pace pace = host::paceFor(displayRate(), tv.frameRate());
-			vsyncPaced = vsync.paced(pace, now);
-			// Drawing waits for the display's refresh (host::VsyncPacing): the frames follow the
-			// whole refreshes that have come, refreshesPerFrame each. Otherwise the clock.
-			if (vsyncPaced) pending += double(vsync.refreshes(dt, displayRate())) / pace.refreshesPerFrame;
-			else pending += dt * pace.rate;
-			if (stalled) pending = std::max(pending, 1.0);
-			if (pending < 1 && !vsyncPaced) {
-				// No new frame yet (a display faster than 60 Hz, or no vsync): wait for it instead
-				// of drawing the same picture again.
-				host::Host::delayNs(uint64_t((1 - pending) / pace.rate * 1e9));
-				continue;
-			}
-			if (pending >= 1) {
-				const uint64_t t0 = host::Host::ticksNs();
-				const rr::Input input = readControls(window, sticks, padConsole);
-				for (; pending >= 1; pending--) {
-					atari->frame(input);
-					stats.frames++;
-				}
-				stats.emulation += host::Host::ticksNs() - t0;
-			}
-		}
-		std::vector<int16_t> &samples = atari->audio();
-		window.playSound(samples.data(), samples.size());
-		if (!shotPath && sound) {
-			// The sound for the next frames: as many samples per second as the output plays.
-			// When the game runs at the display's rate rather than the Atari's, each frame's
-			// sound is resampled to its real length (the pitch follows the speed, 0.13% at
-			// 60 Hz); and the queue is kept near 50 ms, so the sound card's clock drifting
-			// against the display's neither starves nor fills it (at most 0.5% either way).
-			const double target = kSampleRate * 0.05;
-			const double queued = double(window.queuedSound());
-			const double correction = 1 + 0.005 * std::clamp((target - queued) / target, -1.0, 1.0);
-			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(displayRate(), tv.frameRate()).rate * correction);
-			if (stalled) window.padSound(size_t(target));
-		}
-		samples.clear();
-
-		showPicture();
-		atari->setRender(!gpu, gpu);
-		if (shotPath) {
-			for (int i = 0; i < 3; i++) {             // let a resized window settle
-				for (host::Event settle; window.poll(settle);) {}
-				window.present();
-			}
-			window.savePicture(shotPath);
-			running = false;
-		}
-		const uint64_t t1 = host::Host::ticksNs();
-		window.present();
-		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
-		vsync.drawn(presentNs, displayRate(), host::Host::ticksNs());
-		stats.present += presentNs;
-		stats.pictures++;
-		if (showStats && now - stats.since >= 1000000000) {
-			const double sec = double(now - stats.since) / 1e9;
-			std::fprintf(stderr, "display %.2f Hz, %s, render %s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
-				displayRate(), vsyncPaced ? "paced by the refreshes" : "paced by the clock", gpu ? "sprites" : "buffer",
-				stats.frames / sec, stats.pictures / sec, stats.emulation / 1e6 / std::max(1L, stats.pictures),
-				stats.present / 1e6 / std::max(1L, stats.pictures), 1000.0 * double(window.queuedSound()) / kSampleRate);
-			stats = Stats();
-			stats.since = now;
-		}
+		inPass = true;
+		pass(false);
+		inPass = false;
 	}
 
 	return 0;

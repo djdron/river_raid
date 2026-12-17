@@ -413,3 +413,50 @@ impl Pointer {
 		self.fullscreen = fullscreen;
 	}
 }
+
+/// Whether a key is held now (SDL's keyboard state, without the event pump: also from
+/// on_live_resize's pass).
+pub fn key_held(s: sdl3::keyboard::Scancode) -> bool {
+	let mut n = 0;
+	unsafe {
+		let keys = sdl3::sys::keyboard::SDL_GetKeyboardState(&mut n);
+		let i = s.to_i32();
+		!keys.is_null() && i >= 0 && i < n && *keys.add(i as usize)
+	}
+}
+
+/// Called while the system holds the window in its own loop (Windows: moving or resizing it;
+/// macOS: resizing), where polling the events does not return: a pass of the program's, so the
+/// picture follows the window (port/sdl/host.h's onLiveResize). SDL sends expose events then
+/// (data1 1, SDL_OnWindowLiveResizeUpdate); an event watch catches them. Kept while the value
+/// lives.
+pub struct LiveResize<'a> {
+	f: Box<Box<dyn FnMut() + 'a>>,
+}
+
+unsafe extern "C" fn live_resize_watch(data: *mut std::ffi::c_void, e: *mut sdl3::sys::events::SDL_Event) -> bool {
+	let e = &*e;
+	if e.r#type == sdl3::sys::events::SDL_EVENT_WINDOW_EXPOSED.into() && e.window.data1 == 1 {
+		(*(data as *mut Box<dyn FnMut()>))();
+	}
+	true
+}
+
+pub fn on_live_resize<'a>(f: impl FnMut() + 'a) -> LiveResize<'a> {
+	let mut l = LiveResize { f: Box::new(Box::new(f)) };
+	unsafe {
+		sdl3::sys::events::SDL_AddEventWatch(Some(live_resize_watch), &mut *l.f as *mut Box<dyn FnMut() + 'a> as *mut std::ffi::c_void);
+	}
+	l
+}
+
+impl Drop for LiveResize<'_> {
+	fn drop(&mut self) {
+		unsafe {
+			sdl3::sys::events::SDL_RemoveEventWatch(
+				Some(live_resize_watch),
+				&mut *self.f as *mut Box<dyn FnMut() + '_> as *mut std::ffi::c_void,
+			);
+		}
+	}
+}

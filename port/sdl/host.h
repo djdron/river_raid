@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <functional>
 #include <vector>
 
 namespace host {
@@ -78,6 +79,11 @@ public:
 	double refreshRate() const;           // of the display the window is on, 0 if unknown
 
 	bool poll(Event &e);                  // the next event, false when there are none
+	// Called while the system holds the window in its own loop (Windows: moving or resizing it;
+	// macOS: resizing), where poll() does not return: a pass of the program's, so the picture
+	// follows the window. SDL3: the expose events sent then (live resizing); SDL2: the window's
+	// expose events.
+	void onLiveResize(std::function<void()> f);
 	bool keyHeld(Key key) const;
 	int gamepadCount() const;
 	Gamepad gamepad(int index) const;
