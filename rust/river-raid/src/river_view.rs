@@ -747,6 +747,7 @@ fn main() {
 		None
 	};
 	let mouse = sdl.mouse();
+	let mut pointer = Pointer::default();
 
 	let mut palette = make_palette(pal_colours, model);
 	let mut attract = Attract::new(&rom, &os_font, pal, seed);
@@ -773,12 +774,13 @@ fn main() {
 	}
 
 	'running: loop {
+		pointer.watch(&mouse, canvas.window_mut(), view(border, pal), tv.pixel_aspect());
 		for e in events.poll_iter() {
 			match e {
 				Event::Quit { .. } => break 'running,
 				Event::MouseWheel { y, .. } => back += (y * 16.0) as i64,
-				Event::MouseButtonDown { .. } => mouse.show_cursor(false),
-				Event::MouseMotion { .. } => mouse.show_cursor(true),
+				Event::MouseButtonDown { .. } => pointer.hide(&mouse),
+				Event::MouseMotion { .. } => pointer.moved(&mouse),
 				Event::Window { win_event: WindowEvent::Resized(..), .. } => {}
 				Event::KeyDown { keycode: Some(k), keymod, .. } => {
 					let shift = keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD);
@@ -855,12 +857,10 @@ fn main() {
 						Keycode::F | Keycode::F11 => {
 							let fs = canvas.window().fullscreen_state() != sdl3::video::FullscreenType::Off;
 							let _ = canvas.window_mut().set_fullscreen(!fs);
-							mouse.show_cursor(false);
 						}
 						Keycode::Return if alt => {
 							let fs = canvas.window().fullscreen_state() != sdl3::video::FullscreenType::Off;
 							let _ = canvas.window_mut().set_fullscreen(!fs);
-							mouse.show_cursor(false);
 						}
 						Keycode::Escape => {
 							let _ = canvas.window_mut().set_fullscreen(false);

@@ -520,6 +520,8 @@ fn main() {
 	let mut sticks = [AnalogStick { last: 0x0F }; 2];
 	let mut pad_held = [false; 4];
 	let mut pad_console = true;
+	let mouse = sdl.mouse();
+	let mut pointer = Pointer::default();
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail("River Raid", &e.to_string()));
 	let mut pixels = vec![0u32; VIEW_WIDTH * VIEW_HEIGHT];
 	if stats_on {
@@ -619,9 +621,12 @@ fn main() {
 		}
 		pad_held = held;
 
+		pointer.watch(&mouse, canvas.window_mut(), view(border, pal), tv.pixel_aspect());
 		for e in events.poll_iter() {
 			match e {
 				Event::Quit { .. } => break 'running,
+				Event::MouseButtonDown { .. } => pointer.hide(&mouse),
+				Event::MouseMotion { .. } => pointer.moved(&mouse),
 				Event::KeyDown { keycode: Some(k), keymod, repeat: false, .. } => {
 					let alt = keymod.intersects(Mod::LALTMOD | Mod::RALTMOD);
 					if k == Keycode::F || k == Keycode::F11 || (alt && k == Keycode::Return) {

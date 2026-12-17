@@ -72,12 +72,16 @@ pub fn fail(title: &str, msg: &str) -> ! {
 	std::process::exit(1);
 }
 
-/// In a window: keeps its width and sets its height to the proportions of the part shown.
+/// In a window: keeps its width (or takes `width`) and sets its height to the proportions of
+/// the part shown.
 pub fn fit_height(window: &mut sdl3::video::Window, v: (usize, usize, usize, usize), aspect: f64) {
-	if window.fullscreen_state() != sdl3::video::FullscreenType::Off {
+	let w = window.size().0;
+	fit_height_to(window, w, v, aspect);
+}
+fn fit_height_to(window: &mut sdl3::video::Window, w: u32, v: (usize, usize, usize, usize), aspect: f64) {
+	if window.fullscreen_state() != sdl3::video::FullscreenType::Off || w == 0 {
 		return;
 	}
-	let (w, _) = window.size();
 	// (no sync(): on macOS it waited out its whole second for the resize; the picture is fitted
 	// to the output size at each drawing anyway)
 	let _ = window.set_size(w, (w as f64 * v.3 as f64 / (v.2 as f64 * aspect) + 0.5) as u32);
@@ -332,5 +336,66 @@ pub fn save_picture(canvas: &WindowCanvas, path: &str) -> Result<(), String> {
 		Ok(())
 	} else {
 		Err(sdl3::get_error().to_string())
+	}
+}
+
+/// The mouse pointer and the window going in and out of full screen, as the C++ host has them
+/// (port/sdl/host_sdl3.cpp): a click or going full screen hides the pointer; only moving the
+/// mouse on the screen, more than a shake, shows it again (going full screen moves the pointer
+/// within the window, which SDL reports as motion). Leaving full screen, also when the system
+/// takes the window out of it, gives the window its width from before and the height of the
+/// part shown. (The sdl3 crate has no full screen events: watch() sees the change each pass.)
+#[derive(Default)]
+pub struct Pointer {
+	hidden_at: (f32, f32),
+	fullscreen: bool,
+	windowed_width: u32,
+}
+
+/// Pixels on the screen that show the hidden pointer again.
+const POINTER_MOVE_DISTANCE: f32 = 20.0;
+
+fn global_mouse() -> (f32, f32) {
+	let (mut x, mut y) = (0.0, 0.0);
+	unsafe {
+		sdl3::sys::mouse::SDL_GetGlobalMouseState(&mut x, &mut y);
+	}
+	(x, y)
+}
+
+impl Pointer {
+	pub fn hide(&mut self, mouse: &sdl3::mouse::MouseUtil) {
+		mouse.show_cursor(false);
+		self.hidden_at = global_mouse();
+	}
+	/// On mouse motion.
+	pub fn moved(&mut self, mouse: &sdl3::mouse::MouseUtil) {
+		if mouse.is_cursor_showing() {
+			return;
+		}
+		let (x, y) = global_mouse();
+		let (dx, dy) = (x - self.hidden_at.0, y - self.hidden_at.1);
+		if dx * dx + dy * dy >= POINTER_MOVE_DISTANCE * POINTER_MOVE_DISTANCE {
+			mouse.show_cursor(true);
+		}
+	}
+	/// Each pass: going full screen hides the pointer, leaving it fits the window.
+	pub fn watch(
+		&mut self,
+		mouse: &sdl3::mouse::MouseUtil,
+		window: &mut sdl3::video::Window,
+		v: (usize, usize, usize, usize),
+		aspect: f64,
+	) {
+		let fullscreen = window.fullscreen_state() != sdl3::video::FullscreenType::Off;
+		if fullscreen && !self.fullscreen {
+			self.hide(mouse);
+		} else if !fullscreen && self.fullscreen {
+			fit_height_to(window, self.windowed_width, v, aspect);
+		}
+		if !fullscreen {
+			self.windowed_width = window.size().0;
+		}
+		self.fullscreen = fullscreen;
 	}
 }
