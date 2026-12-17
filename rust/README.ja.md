@@ -4,7 +4,7 @@
 
 学習目的の非公式ファンプロジェクトで、Activision とは関係ありません。ゲームの一部は一切含まれていません（[../README.ja.md](../README.ja.md) の免責事項を参照）。C++ 移植版と同じく、グラフィックと表はあなた自身の ROM ファイルから読み込みます。
 
-ブランチ `oop` の C++ 移植版（`port/src`、`port/game/river_raid.cpp`）を、ファイルごと・クラスごとに Rust へ移したもので、学習用です。主となるのは引き続き C++ 移植版です。C++ 版はオリジナル（atari800）と照合され、Rust 版は C++ 版と照合されます。
+ブランチ `main` の C++ 移植版（`port/src`、`port/game/river_raid.cpp`）を、ファイルごと・クラスごとに Rust へ移したもので、学習用です。主となるのは引き続き C++ 移植版です。C++ 版はオリジナル（atari800）と照合され、Rust 版は C++ 版と照合されます。
 
 ## 構成
 - `rr-core`：ゲーム本体、依存なし。C++ のファイルごとに同じ名前のモジュールが一つ（`river_gen.rs` は `river_gen.h/.cpp`、`objects.rs` は `objects.h/.cpp`…）。`Game` は C++ と同じように分かれています（`game.rs` は `game.cpp`、`game_plane.cpp`、`game_players.cpp`、`game_reset.cpp`、`game_state.cpp`、`display.rs` は `display.cpp`）。移していないのはオリジナルの RAM マップ（`ram_map`、`game_ram.cpp`）で、オリジナルとの照合にしか使われません。AltirraOS のフォントはビルド時に `port/src/os_font.cpp` から取り出す（`build.rs`）ので、コピーは一つだけです。

@@ -4,7 +4,7 @@
 
 非官方的爱好者学习项目，与 Activision 无关；不包含游戏的任何部分（见 [../README.zh.md](../README.zh.md) 中的声明）。与 C++ 移植版一样，它从你自己的 ROM 文件中读取图形和数据表。
 
-把分支 `oop` 的 C++ 移植版（`port/src`、`port/game/river_raid.cpp`）逐个文件、逐个类地搬到 Rust，用于学习。C++ 移植版仍是主版本：它与原版（atari800）对照校验，Rust 版再与它对照校验。
+把分支 `main` 的 C++ 移植版（`port/src`、`port/game/river_raid.cpp`）逐个文件、逐个类地搬到 Rust，用于学习。C++ 移植版仍是主版本：它与原版（atari800）对照校验，Rust 版再与它对照校验。
 
 ## 结构
 - `rr-core`：游戏本身，无依赖。每个 C++ 文件对应一个同名模块（`river_gen.rs` 即 `river_gen.h/.cpp`，`objects.rs` 即 `objects.h/.cpp`……）；`Game` 按 C++ 的方式拆分（`game.rs` 包含 `game.cpp`、`game_plane.cpp`、`game_players.cpp`、`game_reset.cpp`、`game_state.cpp`；`display.rs` 即 `display.cpp`）。未搬过来的是原版 RAM 映射（`ram_map`、`game_ram.cpp`），它只用于与原版的对照。AltirraOS 字体在构建时从 `port/src/os_font.cpp` 中取出（`build.rs`），因此只有一份。

@@ -10,7 +10,7 @@ el original fotograma a fotograma, y cada paso se comprueba frente al original (
 libatari800, `game_check`). `dli_removed` va un paso más allá: nada de DLI, las colisiones como
 geometría simple, que difiere del original en unos pocos fotogramas de cada mil (la última parte,
 «Rama `dli_removed`»). Los ports para ZX
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) siguen `oop` (nacida de `dli_removed`).
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) siguen `main` (en la que se fusionó `oop`, nacida de `dli_removed`).
 
 ## Paso 1: colisiones con la orilla en líneas sin decoración
 

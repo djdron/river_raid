@@ -8,7 +8,7 @@ dell'elicottero, le navi, gli elicotteri, i jet, i palloni, i depositi di carbur
 le esplosioni nei loro slot, i giocatori e il pannello, il suono) invece della RAM
 dell'originale disposta per indirizzi, mentre il gioco gioca come su `dli_removed`, fotogramma
 per fotogramma e bit per bit, salvo alcune collisioni calcolate solo dove il gioco le legge
-(passo 31). I port per ZX Spectrum seguono `oop` e sono verificati contro di esso; `oop` è una
+(passo 31). I port per ZX Spectrum seguono `main` (in cui è stato unito `oop`) e sono verificati contro di esso; `oop` è una
 riscrittura dello stesso gioco, non un gioco nuovo.
 
 ## Le regole

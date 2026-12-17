@@ -8,7 +8,7 @@ reactores, globos, depósitos de combustible, puentes y explosiones en sus hueco
 y el panel, el sonido) en lugar de la RAM del original organizada por direcciones, mientras el
 juego se juega como en `dli_removed`, fotograma a fotograma y bit a bit, salvo algunas
 colisiones calculadas solo donde el juego las lee (paso 31). Los ports de ZX Spectrum siguen a
-`oop` y se comprueban contra ella; `oop` es una reescritura del mismo juego, no un juego nuevo.
+`main` (en la que se fusionó `oop`) y se comprueban contra ella; `oop` es una reescritura del mismo juego, no un juego nuevo.
 
 ## Las reglas
 

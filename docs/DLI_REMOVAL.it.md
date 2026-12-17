@@ -10,7 +10,7 @@ dell'originale fotogramma per fotogramma, e ogni passo è verificato contro l'or
 (`rr_oracle` su libatari800, `game_check`). `dli_removed` va un passo oltre: niente DLI, le
 collisioni come semplice geometria, che differisce dall'originale in pochi fotogrammi su mille
 (l'ultima parte, «Branch `dli_removed`»). I port per ZX
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) seguono `oop` (nato da `dli_removed`).
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) seguono `main` (in cui è stato unito `oop`, nato da `dli_removed`).
 
 ## Passo 1: collisioni con la riva sulle righe senza decorazioni
 

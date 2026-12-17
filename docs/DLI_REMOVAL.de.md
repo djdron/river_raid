@@ -9,7 +9,7 @@ Display-List-Interrupts (DLI). In `dli_removal` bleibt das Spiel Bild für Bild 
 und jeder Schritt wird gegen das Original geprüft (`rr_oracle` auf libatari800, `game_check`).
 `dli_removed` geht einen Schritt weiter: gar kein DLI, die Kollisionen als einfache Geometrie, die auf
 einigen Bildern von tausend vom Original abweicht (der letzte Teil, „Branch `dli_removed`“). Die ZX-Ports
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) folgen `oop` (aus `dli_removed` hervorgegangen).
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) folgen `main` (darin `oop` gemergt, aus `dli_removed` hervorgegangen).
 
 ## Schritt 1: Kollisionen mit dem Ufer an Zeilen ohne Dekoration
 

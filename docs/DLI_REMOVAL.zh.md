@@ -6,7 +6,7 @@
 的显示：精灵作为现成的图像画在各自的位置上，碰撞按物体计算，不再逐扫描线地模拟显示列表中断（DLI）。在
 `dli_removal` 上，游戏逐帧与原版保持一致，每一步都与原版核对（libatari800 上的 `rr_oracle`、`game_check`）。
 `dli_removed` 又往前走了一步：完全没有 DLI，碰撞是简单的几何，每千帧中有几帧与原版不同（最后一部分，“分支
-`dli_removed`”）。ZX 移植版（[river_raid_zx](https://github.com/djdron/river_raid_zx)）跟随 `oop`（从 `dli_removed` 分出）。
+`dli_removed`”）。ZX 移植版（[river_raid_zx](https://github.com/djdron/river_raid_zx)）跟随 `main`（`oop` 已合并进来，它从 `dli_removed` 分出）。
 
 ## 第 1 步：在没有装饰的行上与河岸碰撞
 

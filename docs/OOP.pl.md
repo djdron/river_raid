@@ -7,7 +7,7 @@ pocisk, czołg i jego pocisk, rakieta helikoptera, statki, helikoptery, odrzutow
 paliwowe, mosty i wybuchy w slotach, gracze i panel, dźwięk) zamiast RAM oryginału ułożonej
 według adresów, przy czym gra ma grać tak jak w `dli_removed`, klatka po klatce i bit po bicie,
 poza kilkoma kolizjami liczonymi tylko tam, gdzie gra je czyta (krok 31). Porty na ZX Spectrum
-idą za `oop` i są z nią porównywane; `oop` to przepisanie tej samej gry, a nie nowa gra.
+idą za `main` (scalono do niej `oop`) i są z nią porównywane; `oop` to przepisanie tej samej gry, a nie nowa gra.
 
 ## Zasady
 

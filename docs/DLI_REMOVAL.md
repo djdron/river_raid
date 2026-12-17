@@ -10,7 +10,7 @@ frame by frame, and each step is checked against the original (`rr_oracle` on li
 `game_check`). `dli_removed` goes one step further: no DLI at all, the collisions as plain
 geometry, which differs from the original on a few frames in a thousand (the last part, "Branch
 `dli_removed`"). The ZX ports ([river_raid_zx](https://github.com/djdron/river_raid_zx)) follow
-`oop` (from `dli_removed`).
+`main` (`oop`, from `dli_removed`, merged into it).
 
 ## Step 1: collisions with the bank on lines without decoration
 

@@ -9,7 +9,7 @@ swoich pozycjach, kolizje liczone dla każdego obiektu, bez modelu przerwania li
 każdy krok jest sprawdzany względem oryginału (`rr_oracle` na libatari800, `game_check`).
 `dli_removed` idzie krok dalej: nie ma DLI wcale, kolizje to zwykła geometria, która różni się od
 oryginału w kilku klatkach na tysiąc (ostatnia część, „Gałąź `dli_removed`”). Porty na ZX
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) idą za `oop` (wyrosłą z `dli_removed`).
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) idą za `main` (scalono do niej `oop`, wyrosłą z `dli_removed`).
 
 ## Krok 1: kolizje z brzegiem na liniach bez dekoracji
 

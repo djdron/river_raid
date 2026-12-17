@@ -60,7 +60,7 @@
 ## 分支 `dli_removed`
 这个分支（从 `dli_removal` 分出）没有 DLI：`Game::displayGeometry` 把每个物体放在其槽位的 y 上，把碰撞当作简单的几何来计算——只要精灵和物体的行有任何接触就算；河岸和边缘用一行的第一个和最后一个点与该行的色段比较。这里它是默认模式（`RR_DISPLAY=geometry`）；`RR_DISPLAY=simple` 是带读取的 DLI 循环，与原版一样，`beam` 是周期模型，`check` 两者都跑。游戏在 0.01–0.25% 的帧上与原版不同（原版晚一帧才看到或根本看不到的接触；与爆炸不做碰撞，原版中爆炸可能让飞机穿过敌人；边缘只在游戏读取的地方计算），所以与原版比较的 `game_check` 要用 `RR_DISPLAY=simple` 运行；`RR_DISPLAY=simple RR_GEOMCHECK=1` 统计几何与读取不一致的帧（`=2` 逐帧打印）。ZX Spectrum Next 和 TS-Conf 的移植版（[river_raid_zx](https://github.com/djdron/river_raid_zx)）建立在这种显示之上，并逐帧与它比较。各步骤及其检验：[docs/DLI_REMOVAL.zh.md](docs/DLI_REMOVAL.zh.md)。
 
-## 分支 `oop`
+## 分支 `oop`（已合并到 `main`）
 本分支（自 `dli_removed`）是同一个游戏，用各自保存状态的对象写成：飞机、它的子弹、河道生成器（`RiverGen`，只管河道）、河上的物体（`Objects`，每种行为一个类）、坦克、它的炮弹和导弹、玩家、面板、声音、屏幕上的河；`World` 让河道和物体一起推进，`Game` 持有一切并运行每一帧。字节和 BCD 与原版的存放方式相同，没有浮点数；没有 player-missile 内存，也没有任何 DLI 模型（`RR_DISPLAY` 已去掉：显示就是 `dli_removed` 的几何）。与河的碰撞看每一行的岸（河岸和水在哪里），由生成器根据它的岸边片段记下。一行只是它的岸以及其上是哪个装饰的哪一行：装饰是独立的对象（`River::decorations`），也没有屏幕内存；`lineBytes()` 按原版屏幕内存中的样子画出一行，与原版的 RAM 只比较最上一行。它的运行与 `dli_removed` 相同，只有少数碰撞只在游戏读取的地方计算（在敌人下方的爆炸不再让飞机穿过那个敌人：[docs/DLI_REMOVAL.zh.md](docs/DLI_REMOVAL.zh.md)，“只在游戏读取的地方计算”）：`port/tools/trace/compare.sh` 把 17 段录制与参考提交逐帧比较（`-quick`：5 段）。每个类列出自己在原版 RAM 中的字节（`mapRam`），因此 `game_check` 和 ZX 移植的检查仍然可用。显示的检测与 ZX 移植相同：空的精灵或物体碰不到任何东西，一行按它两端的色钟与河流行的空隙比较（`rowTouches`），不按 playfield 裁剪任何东西（幽灵模式的飞机保持在它上方）。步骤：[docs/OOP.zh.md](docs/OOP.zh.md)。一帧的显示分两步：`collide()` 放置物体并算出碰撞，`drawRiver()` 按它留下的行（`objRows()`）绘制。 同一移植版的 Rust 版，用于学习：`rust/`（`rr-core`、`rr-trace`、基于 SDL3 的 `river-raid`），用 `rust/check.sh` 与 C++ 版对照（17 局全部相同；[rust/README.zh.md](rust/README.zh.md)）。
 
 ## 方法

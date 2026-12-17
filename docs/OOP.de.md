@@ -8,7 +8,7 @@ die Schiffe, Hubschrauber, Jets, Ballons, Tanklager, Brücken und Explosionen in
 Spieler und die Statusleiste, der Ton) statt des nach Adressen angelegten RAM des Originals,
 wobei das Spiel so spielt wie in `dli_removed`, Bild für Bild und Bit für Bit, bis auf einige
 Kollisionen, die nur dort gerechnet werden, wo das Spiel sie liest (Schritt 31). Die ZX
-Spectrum-Portierungen folgen `oop` und werden dagegen geprüft; `oop` ist eine Neufassung
+Spectrum-Portierungen folgen `main` (darin `oop` gemergt) und werden dagegen geprüft; `oop` ist eine Neufassung
 desselben Spiels, kein neues.
 
 ## Die Regeln

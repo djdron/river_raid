@@ -7,7 +7,7 @@ the plane, its bullet, the tank and its shell, the helicopter's missile, the shi
 jets, balloons, fuel depots, bridges and explosions in their slots, the players and the panel,
 the sound), instead of the original's RAM laid out by address, while the game plays as on
 `dli_removed`, frame by frame and bit by bit, but for a few collisions worked out only where the
-game reads them (step 31). The ZX Spectrum ports follow `oop` and are checked against it; `oop`
+game reads them (step 31). The ZX Spectrum ports follow `main` (`oop` merged into it) and are checked against it; `oop`
 is a rewrite of the same game, not a new one.
 
 ## The rules

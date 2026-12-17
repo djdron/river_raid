@@ -9,7 +9,7 @@ Spectrum Next, TS-Conf, Pentagon, ZX Spectrum 128K): спрайти малюют
 перевіряється за оригіналом (`rr_oracle` на libatari800, `game_check`). `dli_removed` іде на крок далі:
 DLI немає зовсім, зіткнення — проста геометрія, і вона розходиться з оригіналом на кількох кадрах із
 тисячі (остання частина, «Гілка `dli_removed`»). Порти для ZX
-([river_raid_zx](https://github.com/djdron/river_raid_zx)) ідуть за `oop` (що виросла з `dli_removed`).
+([river_raid_zx](https://github.com/djdron/river_raid_zx)) ідуть за `main` (у неї влито `oop`, що виросла з `dli_removed`).
 
 ## Крок 1: зіткнення з берегом за рядками без прикрас
 

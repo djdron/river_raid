@@ -4,7 +4,7 @@ English | [Русский](README.ru.md) | [Українська](README.uk.md) 
 
 An unofficial fan project for educational purposes, not affiliated with Activision; no part of the game is included (see the disclaimer in [../README.md](../README.md)). As the C++ port, it reads the graphics and tables from your own ROM file.
 
-The C++ port of branch `oop` (`port/src`, `port/game/river_raid.cpp`) carried over to Rust, file by file and class by class, for learning. The C++ port stays the main one: it is checked against the original (atari800), and the Rust port is checked against it.
+The C++ port of branch `main` (`port/src`, `port/game/river_raid.cpp`) carried over to Rust, file by file and class by class, for learning. The C++ port stays the main one: it is checked against the original (atari800), and the Rust port is checked against it.
 
 ## Layout
 - `rr-core`: the game, no dependencies. One module per C++ file, under the same names (`river_gen.rs` is `river_gen.h/.cpp`, `objects.rs` is `objects.h/.cpp`...): `Game` is split as in C++ (`game.rs` holds `game.cpp`, `game_plane.cpp`, `game_players.cpp`, `game_reset.cpp`, `game_state.cpp`; `display.rs` is `display.cpp`). Not carried over: the original's RAM map (`ram_map`, `game_ram.cpp`), which only the checks against the original use. The AltirraOS font is taken from `port/src/os_font.cpp` at build time (`build.rs`), so there is one copy of it.

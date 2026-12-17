@@ -8,7 +8,7 @@
 各段階を元のゲームと照合します（libatari800 上の `rr_oracle`、`game_check`）。`dli_removed` はさらに一歩
 進みます。DLI はまったくなく、衝突は単純な幾何で、1000 フレームに数フレーム元のゲームと違います（最後の部分
 「ブランチ `dli_removed`」）。ZX の移植（[river_raid_zx](https://github.com/djdron/river_raid_zx)）は
-`oop`（`dli_removed` から派生） に従っています。
+`main`（`dli_removed` から派生した `oop` をマージ済み） に従っています。
 
 ## 段階 1：装飾のない行での岸との衝突
 
