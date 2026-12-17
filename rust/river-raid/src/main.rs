@@ -11,15 +11,20 @@
 //!   arrows or W A S D: joystick; Ctrl, Z, X: fire; F4 or Enter: START; F3: SELECT; F2: OPTION;
 //!   Space: a key of the Atari keyboard (pause); F, F11 or Alt+Enter: full screen; Esc: leave it;
 //!   C / V: NTSC / PAL colours, Altirra / atari800 colour model; O: picture only / whole frame;
-//!   P: the other machine (NTSC / PAL); L: scaling; F7 / F8: save the state / go back to it.
+//!   P: the other machine (NTSC / PAL); L: scaling; G: how the river area is drawn (into the
+//!   picture's pixels / by the GPU's sprites); F7 / F8: save the state / go back to it.
 //!   Gamepads: D-pad or left stick: joystick; A, B, Y or the right trigger: fire; X: pause;
 //!   Start: START; Back: SELECT; RB / LB: save / load; LT: the next scaling; Back and Start
 //!   together: the other machine.
 //!   -fullscreen_exclusive: full screen switches the display to 60 Hz (PAL: 50) or a multiple
 //!   of it, the one nearest the desktop's rate, where it has such a mode.
+//!   -render buffer|sprites: the river area drawn into the picture's pixels (buffer, the default)
+//!   or put together by the GPU from textures (sprites; sprite_render.rs).
 //!   -stats: renderer, display rate, frame rate and timings once a second.
 //!   -shot file.bmp:N[:start@F]: (testing) runs N frames, START pressed at frame F, then fire and
 //!   up held, saves the picture and quits.
+//!   -check_render N[:start@F]: (testing) N frames so, each drawn both ways, the GPU's sprites
+//!   compared with the pixels; exits 1 if any differ.
 //! On a display whose rate is a multiple of the Atari's (60, 120 Hz... for NTSC; 50, 100 Hz...
 //! for PAL) the game runs at exactly that rate divided by the multiple, every frame on screen
 //! the same number of refreshes; otherwise at the Atari's own rate.
@@ -35,6 +40,7 @@ use rr_core::status_bar::{
 	SCREEN_WIDTH,
 };
 use rr_core::tv::{tv_system, TvSystem};
+use rr_host::sprite_render::{self, SpriteRender};
 use rr_host::*;
 use sdl3::audio::{AudioFormat, AudioSpec, AudioStreamOwner};
 use sdl3::event::Event;
@@ -62,6 +68,10 @@ struct Atari<'r> {
 	screen: Box<Screen>,
 	audio: Vec<i16>,
 	saved: Option<Saved>,
+	/// what the frame shows in the river area, for the GPU's sprites (sprite_render.rs)
+	sprite_frame: sprite_render::Frame,
+	draw_pixels: bool,
+	capture_sprites: bool,
 }
 
 /// A saved state (F7 / F8): the game's own, POKEY's random counter and sound, the power-on
@@ -97,6 +107,9 @@ impl<'r> Atari<'r> {
 			screen: Box::new([[0; SCREEN_WIDTH]; SCREEN_HEIGHT]),
 			audio: Vec::new(),
 			saved: None,
+			sprite_frame: sprite_render::Frame::default(),
+			draw_pixels: true,
+			capture_sprites: false,
 		}
 	}
 
@@ -139,15 +152,22 @@ impl<'r> Atari<'r> {
 					}
 				};
 				let screen = &mut self.screen;
+				let (rom, pixels, sprites, sprite_frame) = (self.rom, self.draw_pixels, self.capture_sprites, &mut self.sprite_frame);
 				self.game.frame(input, &mut rnd, &mut |g: &mut Game| {
 					for row in screen.iter_mut().take(RIVER_TOP + RIVER_ROWS) {
 						row.fill(0);
 					}
-					g.draw_river(screen);
+					if pixels {
+						g.draw_river(screen);
+					}
+					if sprites {
+						sprite_render::capture(rom, g, sprite_frame);
+					}
 				});
 			}
 			let out = self.game.output();
 			if out.screen_off {
+				self.sprite_frame.valid = false;
 				for row in self.screen.iter_mut() {
 					row.fill(0);
 				}
@@ -163,6 +183,13 @@ impl<'r> Atari<'r> {
 			self.pokey.write(2 * c as i32, regs.audf[c]);
 			self.pokey.write(2 * c as i32 + 1, regs.audc[c]);
 		}
+	}
+
+	/// How the river area is drawn: into the screen buffer (pixels), and what the GPU's sprites
+	/// draw captured (sprites); both for the checks.
+	fn set_render(&mut self, pixels: bool, sprites: bool) {
+		self.draw_pixels = pixels;
+		self.capture_sprites = sprites;
 	}
 
 	fn save_state(&mut self) {
@@ -183,6 +210,7 @@ impl<'r> Atari<'r> {
 		self.power_on_scroller = s.power_on_scroller;
 		self.power_on_logo = s.power_on_logo;
 		self.frame = s.frame;
+		self.sprite_frame.valid = false; // (drawn again by the next frame)
 		true
 	}
 }
@@ -320,6 +348,29 @@ struct Stats {
 	present: Duration,
 }
 
+/// The rows from here on are the pixels' with the GPU's sprites too (the panel, the scrolling line).
+const PANEL_ROW: i32 = (RIVER_TOP + RIVER_ROWS) as i32;
+
+/// The picture to show: the pixels' texture, or with the sprites the river area put together by
+/// the GPU over it (if render targets fail here, the pixels from then on).
+fn picture<'a, 't>(
+	canvas: &mut sdl3::render::WindowCanvas,
+	sprites: &'a mut SpriteRender<'_, 't>,
+	gpu: &mut bool,
+	atari: &mut Atari,
+	palette: &[u32; 256],
+	texture: &'a mut Texture<'t>,
+) -> &'a mut Texture<'t> {
+	if *gpu {
+		if sprites.draw(canvas, &atari.sprite_frame, palette, VIEW_LEFT as i32, texture, PANEL_ROW) {
+			return sprites.layers.as_mut().unwrap();
+		}
+		*gpu = false;
+		atari.set_render(true, false);
+	}
+	texture
+}
+
 /// The Atari's screen into the texture, in the palette's colours.
 fn show(atari: &Atari, palette: &[u32; 256], pixels: &mut [u32], texture: &mut Texture) {
 	for (y, row) in atari.screen.iter().enumerate().take(VIEW_HEIGHT) {
@@ -346,6 +397,9 @@ fn main() {
 	let mut shot_path: Option<String> = None;
 	let mut shot_frame: i64 = 0;
 	let mut shot_start: i64 = -1;
+	let mut gpu = false; // -render sprites: the river area by the GPU's sprites (G switches)
+	let mut check_render: i64 = 0; // testing: -check_render N[:start@F]
+	let mut check_start: i64 = -1;
 	let mut seed =
 		(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1) & 0xFFFF_FFFF) as u32;
 	let mut river_seed = 0u32;
@@ -377,6 +431,17 @@ fn main() {
 				shot_path = parts.next().map(String::from);
 				shot_frame = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
 				shot_start = parts.next().and_then(|s| s.strip_prefix("start@")).and_then(|n| n.parse().ok()).unwrap_or(-1);
+			}
+			"-render" => {
+				i += 1;
+				gpu = args.get(i).map(|s| s.as_str()) == Some("sprites");
+			}
+			"-check_render" => {
+				i += 1;
+				let spec = args.get(i).cloned().unwrap_or_default();
+				let mut parts = spec.splitn(2, ':');
+				check_render = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
+				check_start = parts.next().and_then(|s| s.strip_prefix("start@")).and_then(|n| n.parse().ok()).unwrap_or(-1);
 			}
 			"-filter" => {
 				i += 1;
@@ -500,20 +565,23 @@ fn main() {
 	};
 	let mut palette = make_palette(pal_colours, model);
 	let mut state_note = String::new();
-	let title = |pal: bool, pal_colours: bool, model: PaletteModel, filter: Filter, note: &str| {
+	let title = |pal: bool, pal_colours: bool, model: PaletteModel, filter: Filter, gpu: bool, note: &str| {
 		format!(
-			"River Raid - {}, {} colours, {}, {} scaling{}",
+			"River Raid - {}, {} colours, {}, {} scaling{}{}",
 			if pal { "PAL machine (50 Hz)" } else { "NTSC machine (60 Hz)" },
 			if pal_colours { "PAL" } else { "NTSC" },
 			palette_name(model),
 			filter_name(filter),
+			if gpu { ", sprites on the GPU" } else { "" },
 			note
 		)
 	};
-	let _ = canvas.window_mut().set_title(&title(pal, pal_colours, model, filter, &state_note));
+	let _ = canvas.window_mut().set_title(&title(pal, pal_colours, model, filter, gpu, &state_note));
 
 	let mut atari = Atari::new(&rom, &os_font, pal, seed);
 	atari.game.set_river(river_seed, start_bridge);
+	atari.set_render(!gpu || check_render > 0, gpu || check_render > 0);
+	let mut sprite_render = SpriteRender::new(&rom, &creator);
 	let mut pending = 0.0f64;
 	let mut last = Instant::now();
 	let mut pads: Vec<Gamepad> = Vec::new();
@@ -556,6 +624,47 @@ fn main() {
 	let mut vsync = VsyncPacing::default(); // whether the display's refreshes pace the loop
 	let mut stats = Stats::default();
 	let mut stats_since = Instant::now();
+	if check_render > 0 {
+		// testing: N frames (START at frame F with "start@F", then fire and up held), each drawn
+		// both ways: the GPU's sprites against the screen buffer, pixel by pixel
+		let mut differing = 0;
+		for f in 1..=check_render {
+			let mut inp = Input::default();
+			if check_start >= 0 && f >= check_start && f < check_start + 10 {
+				inp.start = true;
+			}
+			if check_start >= 0 && f > check_start + 200 {
+				inp.stick[0] = 0x0E;
+				inp.trigger[0] = (f / 8) & 1 != 0;
+			}
+			atari.frame(&inp);
+			atari.audio.clear();
+			show(&atari, &palette, &mut pixels, &mut texture);
+			let layers = if sprite_render.draw(&mut canvas, &atari.sprite_frame, &palette, VIEW_LEFT as i32, &texture, PANEL_ROW) {
+				sprite_render.read(&mut canvas)
+			} else {
+				None
+			};
+			let Some(layers) = layers else {
+				eprintln!("check_render: no render targets here");
+				std::process::exit(1);
+			};
+			if let Some(i) = (0..layers.len()).find(|&i| layers[i] != pixels[i] & 0xFF_FFFF) {
+				if differing < 10 {
+					eprintln!(
+						"frame {f}: first difference at x {}, y {}: sprites {:06X}, buffer {:06X}",
+						i % VIEW_WIDTH,
+						i / VIEW_WIDTH,
+						layers[i],
+						pixels[i] & 0xFF_FFFF
+					);
+				}
+				differing += 1;
+			}
+		}
+		println!("check_render: {check_render} frames, {differing} differ");
+		std::process::exit(if differing > 0 { 1 } else { 0 });
+	}
 	if let Some(path) = &shot_path {
 		// testing: N frames with a fixed input, then the picture
 		for f in 1..=shot_frame {
@@ -570,7 +679,8 @@ fn main() {
 			atari.frame(&inp);
 		}
 		show(&atari, &palette, &mut pixels, &mut texture);
-		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
+		let source = picture(&mut canvas, &mut sprite_render, &mut gpu, &mut atari, &palette, &mut texture);
+		draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		let (w, h) = canvas.output_size().unwrap_or((1, 1));
 		let surface =
 			canvas.read_pixels(Rect::new(0, 0, w, h)).unwrap_or_else(|e| fail("River Raid", &format!("Cannot read the picture: {e}")));
@@ -658,6 +768,10 @@ fn main() {
 						Filter::Linear => Filter::Sharp,
 					}
 				}
+				Keycode::G => {
+					gpu = !gpu;
+					atari.set_render(true, true); // this frame both, so the picture is there either way
+				}
 				Keycode::O => {
 					border = !border;
 					fit_height(canvas.window_mut(), view(border, pal), tv.pixel_aspect());
@@ -685,7 +799,7 @@ fn main() {
 				}
 				_ => continue,
 			}
-			let _ = canvas.window_mut().set_title(&title(pal, pal_colours, model, filter, &state_note));
+			let _ = canvas.window_mut().set_title(&title(pal, pal_colours, model, filter, gpu, &state_note));
 		}
 
 		// the game: at the display's rate divided by a whole number where that is close to the
@@ -738,7 +852,9 @@ fn main() {
 		// drawing and presenting, with the wait for a refresh wherever the system has it
 		let t1 = Instant::now();
 		show(&atari, &palette, &mut pixels, &mut texture);
-		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
+		let source = picture(&mut canvas, &mut sprite_render, &mut gpu, &mut atari, &palette, &mut texture);
+		draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
+		atari.set_render(!gpu, gpu);
 		canvas.present();
 		let present = t1.elapsed();
 		vsync.drawn(present, display);

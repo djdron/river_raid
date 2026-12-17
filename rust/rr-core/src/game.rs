@@ -357,6 +357,20 @@ impl<'r> Game<'r> {
 	pub fn obj_rows(&self) -> &[ObjectRows] {
 		&self.obj_rows
 	}
+	/// The banks', their edges' and the water's colours this frame.
+	pub fn colour_bank(&self) -> u8 {
+		self.st.colour_bank
+	}
+	pub fn colour_edge(&self) -> u8 {
+		self.st.colour_edge
+	}
+	pub fn colour_water(&self) -> u8 {
+		self.st.colour_water
+	}
+	/// Whether the plane, the tank and their shots are shown.
+	pub fn sprites_shown(&self) -> bool {
+		self.st.sprites_shown
+	}
 	pub fn output(&self) -> Output<'_> {
 		Output {
 			panel: &self.st.panel,

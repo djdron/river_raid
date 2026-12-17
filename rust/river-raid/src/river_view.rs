@@ -10,7 +10,9 @@
 //! or PgUp / PgDn along the river by hand; Backspace back to the newest line; B / Shift+B next /
 //! previous bridge (Alt: 10, Ctrl: 100); Home bridge 1; F1 / F2 / F3 sound test; F, F11 or
 //! Alt+Enter full screen; Esc leave it; C / V colours; O picture only / whole frame; L scaling;
-//! M sound on / off.
+//! M sound on / off; G how the river area is drawn (into the picture's pixels / by the GPU's
+//! sprites, as -render buffer|sprites; sprite_render.rs). Testing: -check_render N draws N frames
+//! both ways and compares them (exits 1 if any differ).
 
 use rr_core::game::{Game, Input, SkipState, Sound};
 use rr_core::os_font::{builtin_os_font, load_os_font, OS_FONT_BYTES};
@@ -25,6 +27,7 @@ use rr_core::status_bar::{
 	SCREEN_HEIGHT, SCREEN_WIDTH,
 };
 use rr_core::tv::tv_system;
+use rr_host::sprite_render::{self, SpriteRender};
 use rr_host::*;
 use sdl3::audio::{AudioFormat, AudioSpec, AudioStreamOwner};
 use sdl3::event::{Event, WindowEvent};
@@ -66,6 +69,9 @@ struct Machine<'r> {
 	/// the objects are right from this frame on (after a skip)
 	exact_from: i64,
 	made: Rc<RefCell<Vec<u8>>>,
+	rom: &'r Rom,
+	/// what the frame drawn shows in the river area, for the GPU's sprites (sprite_render.rs)
+	sprite_frame: sprite_render::Frame,
 }
 
 /// A new line: its number and the generator's level after it.
@@ -83,6 +89,8 @@ impl<'r> Machine<'r> {
 			running: false,
 			exact_from: 0,
 			made: Rc::default(),
+			rom,
+			sprite_frame: sprite_render::Frame::default(),
 		};
 		m.listen();
 		m
@@ -107,8 +115,9 @@ impl<'r> Machine<'r> {
 
 	/// One frame of the original. Timing after power-on as in the original: the scrolling line
 	/// starts moving at frame 11, the game (and its river) at frame 38 (9 and 25 on PAL). live:
-	/// if given, the river area is drawn there.
-	fn step(&mut self, pal: bool, live: Option<&mut Screen>) -> NewLines {
+	/// if given, the river area is drawn there (pixels) and what the GPU's sprites draw is
+	/// captured (sprites).
+	fn step(&mut self, pal: bool, live: Option<&mut Screen>, pixels: bool, sprites: bool) -> NewLines {
 		self.frame += 1;
 		if self.frame == Game::attract_start_frame(pal) as i64 {
 			self.game.start_attract(pal);
@@ -118,7 +127,12 @@ impl<'r> Machine<'r> {
 			game.prepare();
 			game.collide();
 			if let Some(live) = live {
-				game.draw_river(live);
+				if pixels {
+					game.draw_river(live);
+				}
+				if sprites {
+					sprite_render::capture(self.rom, game, &mut self.sprite_frame);
+				}
 			}
 			// The original turns the screen off and stops after 128 x 2048 frames without input
 			// (A1F5, $78): the viewer keeps flying, as if a key had just been touched.
@@ -138,7 +152,7 @@ impl<'r> Machine<'r> {
 	/// are right again SETTLE_FRAMES whole frames later.
 	fn skip(&mut self, pal: bool) -> NewLines {
 		if !self.running || self.frame + 1 == Game::attract_start_frame(pal) as i64 {
-			return self.step(pal, None);
+			return self.step(pal, None, false, false);
 		}
 		self.frame += 1;
 		self.exact_from = self.frame + SETTLE_FRAMES;
@@ -163,6 +177,8 @@ impl Clone for Machine<'_> {
 			running: self.running,
 			exact_from: self.exact_from,
 			made: Rc::default(),
+			rom: self.rom,
+			sprite_frame: self.sprite_frame.clone(),
 		};
 		m.listen();
 		m
@@ -245,6 +261,11 @@ struct Attract<'r> {
 	live_stale: bool,
 	sounds: bool,
 	engine: (u8, u8),
+	/// how the river area is drawn: into the screen buffer, and captured for the GPU's sprites
+	draw_pixels: bool,
+	capture_sprites: bool,
+	/// the moment shown by draw() is the replay's
+	shown_replay: bool,
 }
 
 impl<'r> Attract<'r> {
@@ -272,6 +293,9 @@ impl<'r> Attract<'r> {
 			live_stale: false,
 			sounds: false,
 			engine: (0, 0x0F),
+			draw_pixels: true,
+			capture_sprites: false,
+			shown_replay: false,
 		};
 		a.restart();
 		a
@@ -348,7 +372,7 @@ impl<'r> Attract<'r> {
 		self.keep();
 		self.live_stale = fast;
 		self.head.game.attract_sound = AttractSound { on: self.sounds, engine_pitch: self.engine.0, engine_stick: self.engine.1 };
-		let made = self.head.step(self.pal, if fast { None } else { Some(&mut self.live) });
+		let made = self.head.step(self.pal, if fast { None } else { Some(&mut self.live) }, self.draw_pixels, self.capture_sprites);
 		self.record(made);
 		self.play(false, !fast && sound);
 	}
@@ -484,6 +508,7 @@ impl<'r> Attract<'r> {
 			}
 			from_replay = true;
 		}
+		self.shown_replay = from_replay;
 		let (m, live) =
 			if from_replay { (self.replay.as_ref().unwrap_or(&self.head), &self.replay_live) } else { (&self.head, &self.live) };
 		for row in screen.iter_mut() {
@@ -496,6 +521,25 @@ impl<'r> Attract<'r> {
 		}
 		draw_status_bar(self.rom, &self.charsets, &panel, 0xFF, &m.scroller, m.logo_shown, screen, self.pal);
 		// full tank
+	}
+
+	/// How the river area is drawn: into the screen buffer (pixels), and what the GPU's sprites
+	/// draw captured (sprites); both for the checks.
+	fn set_render(&mut self, pixels: bool, sprites: bool) {
+		self.draw_pixels = pixels;
+		self.capture_sprites = sprites;
+	}
+	/// What the moment draw() showed has in the river area, for the GPU's sprites.
+	fn shown_sprites(&self) -> &sprite_render::Frame {
+		match &self.replay {
+			Some(r) if self.shown_replay => &r.sprite_frame,
+			_ => &self.head.sprite_frame,
+		}
+	}
+	/// The moment shown drawn again (after switching how): the present run again by the replay.
+	fn redraw(&mut self) {
+		self.live_stale = true;
+		self.replay = None;
 	}
 
 	/// Gets the moment `back` lines before the newest one ready for draw(), for a jump: without
@@ -565,6 +609,7 @@ impl<'r> Attract<'r> {
 		}
 		let attract_sound = AttractSound { on: self.sounds, engine_pitch: self.engine.0, engine_stick: self.engine.1 };
 		let pal = self.pal;
+		let (pixels, sprites) = (self.draw_pixels, self.capture_sprites);
 		let head_frame = self.head.frame;
 		let Some(replay) = self.replay.as_mut() else { return };
 		replay.game.attract_sound = attract_sound;
@@ -578,7 +623,7 @@ impl<'r> Attract<'r> {
 			} else {
 				// draw only the frames that may reach the line
 				let draw = replay.lines >= target;
-				replay.step(pal, if draw { Some(&mut self.replay_live) } else { None });
+				replay.step(pal, if draw { Some(&mut self.replay_live) } else { None }, pixels, sprites);
 				if replay.frame % SNAPSHOT_FRAMES == 0 && replay.exact() && !self.snapshots.contains_key(&replay.frame) {
 					to_keep.push(replay.clone());
 				}
@@ -632,6 +677,8 @@ fn main() {
 	let mut os_path: Option<String> = None;
 	let mut shot_path: Option<String> = None;
 	let mut shot_frame: i64 = 0;
+	let mut gpu = false; // -render sprites: the river area by the GPU's sprites (G switches)
+	let mut check_render: i64 = 0; // testing: -check_render N: N frames drawn both ways, compared
 	let mut seed =
 		(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(1) & 0xFFFF_FFFF) as u32;
 	let mut river_seed = 0u32;
@@ -687,6 +734,14 @@ fn main() {
 			"-bridge" => {
 				i += 1;
 				start_bridge = num(next) as i32;
+			}
+			"-render" => {
+				i += 1;
+				gpu = next.map(|s| s.as_str()) == Some("sprites");
+			}
+			"-check_render" => {
+				i += 1;
+				check_render = num(next);
 			}
 			"-shot" => {
 				// testing: -shot file.bmp:N saves frame N as BMP (.raw: the screen buffer) and quits
@@ -752,9 +807,13 @@ fn main() {
 	let mut palette = make_palette(pal_colours, model);
 	let mut attract = Attract::new(&rom, &os_font, pal, seed);
 	attract.sounds = sound;
+	// (the shots: the screen buffer with its river, its .raw too)
+	attract.set_render(!gpu || check_render > 0 || shot_path.is_some(), gpu || check_render > 0);
 	attract.set_river(river_seed, start_bridge);
 	let mut screen = blank_screen();
 	let mut pixels = vec![0u32; VIEW_WIDTH * VIEW_HEIGHT];
+	let mut sprite_render = SpriteRender::new(&rom, &creator);
+	const PANEL_ROW: i32 = (RIVER_TOP + RIVER_ROWS) as i32;
 	let mut speed = NORMAL_SPEED;
 	let mut pending = 0.0f64; // original frames still to run
 	let mut paused = false;
@@ -768,6 +827,42 @@ fn main() {
 	let (mut stat_frames, mut stat_pictures, mut stat_present, mut stat_since) = (0u64, 0u64, Duration::ZERO, last);
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail(TITLE, &e.to_string()));
 
+	if check_render > 0 {
+		// testing: N frames of the present (every 97th a moment looked back at), each drawn both
+		// ways: the GPU's sprites against the screen buffer, pixel by pixel
+		let mut differing = 0;
+		for f in 1..=check_render {
+			attract.frame(false, false);
+			attract.audio.clear();
+			let back = if f % 97 == 0 { (f / 3).min(attract.lines() - 1).max(0) } else { 0 };
+			attract.draw(back, &mut screen, false);
+			attract.audio.clear();
+			show_screen(&screen, &palette, &mut pixels, &mut texture);
+			let layers = if sprite_render.draw(&mut canvas, attract.shown_sprites(), &palette, VIEW_LEFT as i32, &texture, PANEL_ROW) {
+				sprite_render.read(&mut canvas)
+			} else {
+				None
+			};
+			let Some(layers) = layers else {
+				eprintln!("check_render: no render targets here");
+				std::process::exit(1);
+			};
+			if let Some(i) = (0..layers.len()).find(|&i| layers[i] != pixels[i] & 0xFF_FFFF) {
+				if differing < 10 {
+					eprintln!(
+						"frame {f}: first difference at x {}, y {}: sprites {:06X}, buffer {:06X}",
+						i % VIEW_WIDTH,
+						i / VIEW_WIDTH,
+						layers[i],
+						pixels[i] & 0xFF_FFFF
+					);
+				}
+				differing += 1;
+			}
+		}
+		println!("check_render: {check_render} frames, {differing} differ");
+		std::process::exit(if differing > 0 { 1 } else { 0 });
+	}
 	if shot_path.is_some() {
 		for _ in 0..shot_frame {
 			attract.frame(false, true);
@@ -801,6 +896,11 @@ fn main() {
 							fit_height(canvas.window_mut(), view(border, pal), tv.pixel_aspect());
 						}
 						Keycode::M => attract.sounds = !attract.sounds,
+						Keycode::G => {
+							gpu = !gpu;
+							attract.set_render(!gpu, gpu);
+							attract.redraw(); // the moment shown drawn again the new way
+						}
 						Keycode::C => {
 							pal_colours = !pal_colours;
 							palette = make_palette(pal_colours, model);
@@ -958,7 +1058,13 @@ fn main() {
 				}
 			} else {
 				show_screen(&screen, &palette, &mut pixels, &mut texture);
-				draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
+				let source =
+					if gpu && sprite_render.draw(&mut canvas, attract.shown_sprites(), &palette, VIEW_LEFT as i32, &texture, PANEL_ROW) {
+						sprite_render.layers.as_mut().unwrap()
+					} else {
+						&mut texture
+					};
+				draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 				if let Err(e) = save_picture(&canvas, path) {
 					fail(TITLE, &format!("Cannot save {path}: {e}"));
 				}
@@ -968,7 +1074,16 @@ fn main() {
 		// drawing and presenting, with the wait for a refresh wherever the system has it
 		let t = Instant::now();
 		show_screen(&screen, &palette, &mut pixels, &mut texture);
-		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
+		let mut source = &mut texture;
+		if gpu {
+			if sprite_render.draw(&mut canvas, attract.shown_sprites(), &palette, VIEW_LEFT as i32, source, PANEL_ROW) {
+				source = sprite_render.layers.as_mut().unwrap();
+			} else {
+				gpu = false; // no render targets here
+				attract.set_render(true, false);
+			}
+		}
+		draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		canvas.present();
 		let present = t.elapsed();
 		let refresh = refresh_rate(canvas.window());
@@ -991,7 +1106,7 @@ fn main() {
 		// last passed
 		let shown = attract.lines() - 1 - back;
 		let t = format!(
-			"River Raid - bridge {} (level {}) - line {} - speed x{}{}{}{} - {}, {} colours, {}, {} scaling",
+			"River Raid - bridge {} (level {}) - line {} - speed x{}{}{}{} - {}, {} colours, {}, {} scaling{}",
 			attract.bridge(shown),
 			attract.level(shown),
 			shown,
@@ -1002,7 +1117,8 @@ fn main() {
 			if pal { "PAL machine (50 Hz)" } else { "NTSC machine (60 Hz)" },
 			if pal_colours { "PAL" } else { "NTSC" },
 			palette_name(model),
-			filter_name(filter)
+			filter_name(filter),
+			if gpu { ", sprites on the GPU" } else { "" }
 		);
 		if t != title {
 			let _ = canvas.window_mut().set_title(&t);

@@ -2,6 +2,8 @@
 //! port/sdl/host_sdl3.cpp): the part of the screen shown, finding the ROM, the window's size,
 //! scaling the picture into it, the display's rate, errors, the console on Windows.
 
+pub mod sprite_render;
+
 use rr_core::status_bar::{picture_height, PICTURE_LEFT, PICTURE_TOP, PICTURE_WIDTH, SCREEN_HEIGHT};
 use sdl3::pixels::{PixelFormat, PixelFormatEnum};
 use sdl3::render::{FRect, ScaleMode, Texture, TextureCreator, WindowCanvas};

@@ -658,7 +658,8 @@ int main(int argc, char **argv) {
 
 	Attract attract(rom, osFont, pal, seed);
 	attract.setSounds(sound);
-	attract.setRender(!gpu || checkRender, gpu || checkRender);
+	// (the shots: the screen buffer with its river, its .raw too)
+	attract.setRender(!gpu || checkRender || shotPath, gpu || checkRender);
 	attract.setRiver(riverSeed, startBridge);
 	static uint8_t screen[rr::kScreenHeight][rr::kScreenWidth];
 	host::SpriteRender spriteRender(rom);   // the GPU's textures (render "sprites")
