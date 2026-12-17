@@ -583,6 +583,7 @@ fn main() {
 	atari.set_render(!gpu || check_render > 0, gpu || check_render > 0);
 	let mut sprite_render = SpriteRender::new(&rom, &creator);
 	let mut pending = 0.0f64;
+	let mut last_sample = 0i16; // the last sample played (pad_sound)
 	let mut last = Instant::now();
 	let mut pads: Vec<Gamepad> = Vec::new();
 	let mut sticks = [AnalogStick { last: 0x0F }; 2];
@@ -805,7 +806,11 @@ fn main() {
 		// the game: at the display's rate divided by a whole number where that is close to the
 		// Atari's, otherwise at the Atari's own
 		let now = Instant::now();
-		let dt = (now - last).as_secs_f64().min(0.1);
+		// a stall: the game goes on from now, one frame, not catching up the frames missed in a
+		// burst, and the sound queue (played out meanwhile) is topped up to its 50 ms, so it
+		// neither lags nor runs dry
+		let stalled = now - last > STALL;
+		let dt = if stalled { 0.0 } else { (now - last).as_secs_f64() };
 		last = now;
 		let display = refresh_rate(canvas.window());
 		let pace = pace_for(display, tv.frame_rate());
@@ -816,6 +821,9 @@ fn main() {
 			pending += vsync.refreshes(dt, display) as f64 / pace.refreshes_per_frame as f64;
 		} else {
 			pending += dt * pace.rate;
+		}
+		if stalled {
+			pending = pending.max(1.0);
 		}
 		if pending < 1.0 && !vsync_paced {
 			// no new frame yet: wait for it instead of drawing the same picture again
@@ -846,6 +854,12 @@ fn main() {
 			let target = SAMPLE_RATE as f64 * 0.05;
 			let correction = 1.0 + 0.005 * ((target - queued) / target).clamp(-1.0, 1.0);
 			atari.pokey.set_sample_rate(SAMPLE_RATE as f64 * tv.frame_rate() / pace.rate * correction);
+			if stalled {
+				pad_sound(stream, atari.audio.last().copied().unwrap_or(last_sample), target as usize);
+			}
+			if let Some(&s) = atari.audio.last() {
+				last_sample = s;
+			}
 		}
 		atari.audio.clear();
 

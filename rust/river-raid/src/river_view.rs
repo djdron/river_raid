@@ -816,6 +816,7 @@ fn main() {
 	const PANEL_ROW: i32 = (RIVER_TOP + RIVER_ROWS) as i32;
 	let mut speed = NORMAL_SPEED;
 	let mut pending = 0.0f64; // original frames still to run
+	let mut last_sample = 0i16; // the last sample played (pad_sound)
 	let mut paused = false;
 	let mut back: i64 = 0; // look-back in lines
 	let mut last = Instant::now();
@@ -974,13 +975,17 @@ fn main() {
 		}
 
 		let now = Instant::now();
-		let dt = (now - last).as_secs_f64().min(0.1);
+		// a stall: one frame's time, not the frames missed in a burst; the sound queue (played out
+		// meanwhile) topped up to 50 ms below
+		let stalled = now - last > STALL && shot_path.is_none();
+		let gap = (now - last).as_secs_f64();
 		last = now;
 		let v = SPEEDS[speed];
 		// The pace of the game's own (pace_for): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
 		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
 		let pace = pace_for(refresh_rate(canvas.window()), tv.frame_rate());
+		let dt = if stalled { 1.0 / pace.rate } else { gap };
 		let vsync_paced = vsync.paced(&pace);
 		let moving = if paused || shot_path.is_some() { 0.0 } else { v };
 		if !vsync_paced && shot_path.is_none() && moving == 0.0 {
@@ -1046,6 +1051,12 @@ fn main() {
 				let _ = stream.clear();
 			}
 			let _ = stream.put_data_i16(&attract.audio);
+			if let Some(&s) = attract.audio.last() {
+				last_sample = s;
+			}
+			if stalled {
+				pad_sound(stream, last_sample, SAMPLE_RATE as usize / 20);
+			}
 		}
 		attract.audio.clear();
 

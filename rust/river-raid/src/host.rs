@@ -15,6 +15,18 @@ pub const VIEW_WIDTH: usize = 364;
 pub const VIEW_HEIGHT: usize = SCREEN_HEIGHT;
 pub const SCALE: u32 = 6;
 pub const SAMPLE_RATE: i32 = 48000;
+/// A pass this late: a stall (the system holding the window: switching windows, moving it),
+/// not caught up.
+pub const STALL: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// The sound queue topped up to `samples` with the last sample played (after a stall, when the
+/// output has played everything: a pause instead of catching up, without a click).
+pub fn pad_sound(stream: &sdl3::audio::AudioStream, last: i16, samples: usize) {
+	let queued = stream.queued_bytes().unwrap_or(0).max(0) as usize / 2;
+	if queued < samples {
+		let _ = stream.put_data_i16(&vec![last; samples - queued]);
+	}
+}
 
 pub fn find_rom(args: &[String]) -> String {
 	let mut i = 1;

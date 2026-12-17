@@ -112,6 +112,7 @@ struct Host::Impl {
 	Filter filter = Filter::Sharp;
 	SDL_AudioDeviceID audio = 0;
 	int width = 0, height = 0, sampleRate = 0;
+	int16_t lastSample = 0;   // playSound's last
 	int viewX = 0, viewY = 0, viewW = 0, viewH = 0;   // the part shown
 	double pixelAspect = 1;
 	std::vector<uint32_t> pixels;
@@ -534,6 +535,15 @@ void Host::playSound(const int16_t *samples, size_t count) {
 	if (!h.audio || count == 0) return;
 	if (SDL_GetQueuedAudioSize(h.audio) > sizeof(int16_t) * size_t(h.sampleRate) / 5) SDL_ClearQueuedAudio(h.audio);
 	SDL_QueueAudio(h.audio, samples, Uint32(count * sizeof(int16_t)));
+	h.lastSample = samples[count - 1];
+}
+
+void Host::padSound(size_t samples) {
+	Impl &h = *impl_;
+	const size_t queued = queuedSound();
+	if (!h.audio || queued >= samples) return;
+	const std::vector<int16_t> pad(samples - queued, h.lastSample);
+	SDL_QueueAudio(h.audio, pad.data(), Uint32(pad.size() * sizeof(int16_t)));
 }
 
 size_t Host::queuedSound() const {

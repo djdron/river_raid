@@ -81,6 +81,7 @@ constexpr int kScale = 6;               // initial window scale (less if the scr
 // frame stays on screen the same number of refreshes (at 59.92 against 60 Hz, one frame in 750
 // would be shown twice); otherwise at the Atari's own rate (frameRate).
 constexpr int kSampleRate = 48000;
+constexpr uint64_t kStallNs = 100000000;   // a pass this late: a stall, not caught up
 
 // The Atari with the River Raid cartridge: the game, its random counter and sound chip, and
 // the picture it produces.
@@ -615,7 +616,11 @@ int main(int argc, char **argv) {
 		}
 
 		const uint64_t now = host::Host::ticksNs();
-		const double dt = std::min(double(now - last) / 1e9, 0.1);
+		// A stall (the system holding the window: switching windows, moving it): the game goes on
+		// from now, one frame, not catching up the frames missed in a burst, and the sound queue
+		// (played out meanwhile) is topped up to its 50 ms, so it neither lags nor runs dry.
+		const bool stalled = now - last > kStallNs && !shotPath;
+		const double dt = stalled ? 0 : double(now - last) / 1e9;
 		last = now;
 		bool vsyncPaced = false;
 		if (!shotPath) {
@@ -625,6 +630,7 @@ int main(int argc, char **argv) {
 			// whole refreshes that have come, refreshesPerFrame each. Otherwise the clock.
 			if (vsyncPaced) pending += double(vsync.refreshes(dt, displayRate())) / pace.refreshesPerFrame;
 			else pending += dt * pace.rate;
+			if (stalled) pending = std::max(pending, 1.0);
 			if (pending < 1 && !vsyncPaced) {
 				// No new frame yet (a display faster than 60 Hz, or no vsync): wait for it instead
 				// of drawing the same picture again.
@@ -653,6 +659,7 @@ int main(int argc, char **argv) {
 			const double queued = double(window.queuedSound());
 			const double correction = 1 + 0.005 * std::clamp((target - queued) / target, -1.0, 1.0);
 			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(displayRate(), tv.frameRate()).rate * correction);
+			if (stalled) window.padSound(size_t(target));
 		}
 		samples.clear();
 

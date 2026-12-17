@@ -82,6 +82,7 @@ constexpr int kViewLeft = 10, kViewWidth = 364;
 constexpr int kViewTop = 0, kViewHeight = rr::kScreenHeight;
 constexpr int kScale = 6;   // initial window scale (less if the screen is smaller)
 constexpr int kSampleRate = 48000;
+constexpr uint64_t kStallNs = 100000000;   // a pass this late: a stall, not caught up
 
 // The attract mode: the game running without a player, from power-on, plus the status bar.
 //
@@ -790,13 +791,18 @@ int main(int argc, char **argv) {
 		}
 
 		const uint64_t now = host::Host::ticksNs();
-		const double dt = std::min(double(now - last) / 1e9, 0.1);
+		// A stall (the system holding the window: switching windows, moving it): one frame's
+		// time, not the frames missed in a burst; the sound queue (played out meanwhile) topped up
+		// to 50 ms below
+		const bool stalled = now - last > kStallNs && !shotPath;
+		const double gap = double(now - last) / 1e9;
 		last = now;
 		// The pace of the game's own (host::paceFor): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
 		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
 		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
 		const bool vsyncPaced = vsync.paced(pace, now);
+		const double dt = stalled ? 1 / pace.rate : gap;
 		const double speed = paused || shotPath ? 0 : kSpeeds[speedIndex];
 		if (!vsyncPaced && !shotPath && speed == 0) {
 			// paused or stopped, and no wait in present(): about one pass per frame
@@ -838,6 +844,7 @@ int main(int argc, char **argv) {
 			std::vector<int16_t> &samples = attract.audio();
 			window.playSound(samples.data(), samples.size());
 			samples.clear();
+			if (stalled) window.padSound(size_t(kSampleRate * 0.05));
 		}
 		if (attract.lines() > 0 && back == attract.lines() - 1 && kSpeeds[speedIndex] < 0) pending = 0;
 
