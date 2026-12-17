@@ -867,8 +867,8 @@ int main(int argc, char **argv) {
 		statPresent += presentNs;
 		if (showStats && now - statSince >= 1000000000) {
 			const double sec = double(now - statSince) / 1e9;
-			std::fprintf(stderr, "display %.2f Hz, %s; %.1f frames/s, %.1f pictures/s, drawing (incl. vsync wait) %.2f ms per picture\n", refresh,
-				vsyncPaced ? "paced by the refreshes" : "paced by the clock", statFrames / sec, statPictures / sec,
+			std::fprintf(stderr, "display %.2f Hz, %s, render %s; %.1f frames/s, %.1f pictures/s, drawing (incl. vsync wait) %.2f ms per picture\n", refresh,
+				vsyncPaced ? "paced by the refreshes" : "paced by the clock", gpu ? "sprites" : "buffer", statFrames / sec, statPictures / sec,
 				statPresent / 1e6 / std::max(statPictures, 1L));
 			statFrames = statPictures = 0;
 			statPresent = 0;

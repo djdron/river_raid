@@ -1093,8 +1093,9 @@ fn main() {
 		if stats && now - stat_since >= Duration::from_secs(1) {
 			let sec = (now - stat_since).as_secs_f64();
 			eprintln!(
-				"display {refresh:.2} Hz, {}; {:.1} frames/s, {:.1} pictures/s, drawing (incl. vsync wait) {:.2} ms per picture",
+				"display {refresh:.2} Hz, {}, render {}; {:.1} frames/s, {:.1} pictures/s, drawing (incl. vsync wait) {:.2} ms per picture",
 				if vsync_paced { "paced by the refreshes" } else { "paced by the clock" },
+				if gpu { "sprites" } else { "buffer" },
 				stat_frames as f64 / sec,
 				stat_pictures as f64 / sec,
 				stat_present.as_secs_f64() * 1000.0 / stat_pictures.max(1) as f64

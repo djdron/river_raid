@@ -674,8 +674,8 @@ int main(int argc, char **argv) {
 		stats.pictures++;
 		if (showStats && now - stats.since >= 1000000000) {
 			const double sec = double(now - stats.since) / 1e9;
-			std::fprintf(stderr, "display %.2f Hz, %s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
-				displayRate(), vsyncPaced ? "paced by the refreshes" : "paced by the clock",
+			std::fprintf(stderr, "display %.2f Hz, %s, render %s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
+				displayRate(), vsyncPaced ? "paced by the refreshes" : "paced by the clock", gpu ? "sprites" : "buffer",
 				stats.frames / sec, stats.pictures / sec, stats.emulation / 1e6 / std::max(1L, stats.pictures),
 				stats.present / 1e6 / std::max(1L, stats.pictures), 1000.0 * double(window.queuedSound()) / kSampleRate);
 			stats = Stats();

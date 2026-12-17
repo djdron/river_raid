@@ -864,8 +864,9 @@ fn main() {
 			let sec = (now - stats_since).as_secs_f64();
 			let per = stats.pictures.max(1) as f64;
 			eprintln!(
-				"display {display:.2} Hz, {}; {:.1} frames/s, {:.1} pictures/s; emulation {:.2} ms, drawing (incl. vsync wait) {:.2} ms per picture; sound queued {:.0} ms",
+				"display {display:.2} Hz, {}, render {}; {:.1} frames/s, {:.1} pictures/s; emulation {:.2} ms, drawing (incl. vsync wait) {:.2} ms per picture; sound queued {:.0} ms",
 				if vsync_paced { "paced by the refreshes" } else { "paced by the clock" },
+				if gpu { "sprites" } else { "buffer" },
 				stats.frames as f64 / sec,
 				stats.pictures as f64 / sec,
 				stats.emulation.as_secs_f64() * 1000.0 / per,
