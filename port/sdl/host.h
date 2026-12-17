@@ -9,6 +9,7 @@
 // they are connected.
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -156,39 +157,50 @@ public:
 		if (!works_ && nowNs >= retryAtNs_) {
 			works_ = true;
 			quick_ = 0;
-			samples_ = 0;
+			count_ = 0;
 		}
-		return pace.refreshesPerFrame && works_;
+		trying_ = pace.refreshesPerFrame && works_;
+		return trying_;
 	}
 	void drawn(uint64_t drawNs, double refreshRate, uint64_t nowNs) {
-		if (refreshRate > 0 && double(drawNs) > 0.25e9 / refreshRate) quick_ = 0;
-		else if (works_ && ++quick_ >= 8) {
-			works_ = false;
-			retryAtNs_ = nowNs + 2000000000ull;
+		if (trying_) {
+			if (refreshRate > 0 && double(drawNs) > 0.25e9 / refreshRate) quick_ = 0;
+			else if (++quick_ >= 8) {
+				works_ = false;
+				retryAtNs_ = nowNs + 2000000000ull;
+				count_ = 0;
+			}
+			// the time from picture to picture while the refreshes pace the loop: one refresh
+			// each; the last 16 kept, their median taken (an adaptive display changes its rate)
+			const double period = double(nowNs - lastNs_) / 1e9;
+			if (lastNs_ && period > 0.002 && period < 0.05) {
+				periods_[next_] = period;
+				next_ = (next_ + 1) % kPeriods;
+				if (count_ < kPeriods) count_++;
+			}
+		} else {
+			count_ = 0;
 		}
-		// the time from picture to picture while the refreshes pace the loop: one refresh each
-		const double period = double(nowNs - lastNs_) / 1e9;
-		if (works_ && lastNs_ && period > 0.002 && period < 0.05 && (samples_ == 0 || period < 1.5 * period_)) {
-			period_ = samples_ == 0 ? period : period_ + (period - period_) * 0.05;
-			samples_++;
-		}
-		if (!works_) samples_ = 0;
 		lastNs_ = nowNs;
 	}
 	// The display's rate as the refreshes come: where they come at another rate than the system
 	// says (a ProMotion display at 120 Hz while it reports 60, say), the measured one.
 	double refreshRate(double reported) const {
-		if (!works_ || samples_ < 60) return reported;
-		const double measured = 1 / period_;
+		if (!works_ || count_ < kPeriods) return reported;
+		double sorted[kPeriods];
+		std::copy(periods_, periods_ + kPeriods, sorted);
+		std::nth_element(sorted, sorted + kPeriods / 2, sorted + kPeriods);
+		const double measured = 1 / sorted[kPeriods / 2];
 		return std::abs(measured - reported) > reported * 0.05 ? measured : reported;
 	}
 private:
-	bool works_ = true;
+	static constexpr int kPeriods = 16;
+	bool works_ = true, trying_ = false;
 	int quick_ = 0;
 	uint64_t retryAtNs_ = 0;
 	uint64_t lastNs_ = 0;
-	double period_ = 0;
-	long samples_ = 0;
+	double periods_[kPeriods] = {};
+	int next_ = 0, count_ = 0;
 };
 
 

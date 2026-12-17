@@ -124,8 +124,9 @@ struct Host::Impl {
 		if (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) return;
 		int ht = 0;
 		if (w <= 0) SDL_GetWindowSize(window, &w, &ht);
+		// (no SDL_SyncWindow: on macOS it waited out its whole second for the resize; the picture
+		// is fitted to the output size at each drawing anyway)
 		SDL_SetWindowSize(window, w, int(w * viewH / (viewW * pixelAspect) + 0.5));
-		SDL_SyncWindow(window);
 	}
 	void hidePointer() {
 		SDL_HideCursor();

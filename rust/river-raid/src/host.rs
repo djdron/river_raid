@@ -78,8 +78,9 @@ pub fn fit_height(window: &mut sdl3::video::Window, v: (usize, usize, usize, usi
 		return;
 	}
 	let (w, _) = window.size();
+	// (no sync(): on macOS it waited out its whole second for the resize; the picture is fitted
+	// to the output size at each drawing anyway)
 	let _ = window.set_size(w, (w as f64 * v.3 as f64 / (v.2 as f64 * aspect) + 0.5) as u32);
-	window.sync();
 }
 
 /// Windows: the console of the program that started this one, for -stats' lines (a program with
@@ -182,16 +183,29 @@ pub fn pace_for(refresh_rate: f64, frame_rate: f64) -> Pace {
 /// one the system reports.
 pub struct VsyncPacing {
 	works: bool,
+	trying: bool,
 	quick: u32,
 	retry_at: std::time::Instant,
 	last: Option<std::time::Instant>,
-	period: f64,
-	samples: u64,
+	periods: [f64; PERIODS],
+	next: usize,
+	count: usize,
 }
+
+const PERIODS: usize = 16;
 
 impl Default for VsyncPacing {
 	fn default() -> Self {
-		VsyncPacing { works: true, quick: 0, retry_at: std::time::Instant::now(), last: None, period: 0.0, samples: 0 }
+		VsyncPacing {
+			works: true,
+			trying: false,
+			quick: 0,
+			retry_at: std::time::Instant::now(),
+			last: None,
+			periods: [0.0; PERIODS],
+			next: 0,
+			count: 0,
+		}
 	}
 }
 
@@ -200,41 +214,48 @@ impl VsyncPacing {
 		if !self.works && std::time::Instant::now() >= self.retry_at {
 			self.works = true;
 			self.quick = 0;
-			self.samples = 0;
+			self.count = 0;
 		}
-		pace.refreshes_per_frame > 0 && self.works
+		self.trying = pace.refreshes_per_frame > 0 && self.works;
+		self.trying
 	}
 	pub fn drawn(&mut self, took: std::time::Duration, refresh_rate: f64) {
 		let now = std::time::Instant::now();
-		if refresh_rate > 0.0 && took.as_secs_f64() > 0.25 / refresh_rate {
-			self.quick = 0;
-		} else if self.works {
-			self.quick += 1;
-			if self.quick >= 8 {
-				self.works = false;
-				self.retry_at = now + std::time::Duration::from_secs(2);
+		if self.trying {
+			if refresh_rate > 0.0 && took.as_secs_f64() > 0.25 / refresh_rate {
+				self.quick = 0;
+			} else {
+				self.quick += 1;
+				if self.quick >= 8 {
+					self.works = false;
+					self.retry_at = now + std::time::Duration::from_secs(2);
+					self.count = 0;
+				}
 			}
-		}
-		// the time from picture to picture while the refreshes pace the loop: one refresh each
-		if let Some(last) = self.last {
-			let period = (now - last).as_secs_f64();
-			if self.works && period > 0.002 && period < 0.05 && (self.samples == 0 || period < 1.5 * self.period) {
-				self.period = if self.samples == 0 { period } else { self.period + (period - self.period) * 0.05 };
-				self.samples += 1;
+			// the time from picture to picture while the refreshes pace the loop: one refresh
+			// each; the last 16 kept, their median taken (an adaptive display changes its rate)
+			if let Some(last) = self.last {
+				let period = (now - last).as_secs_f64();
+				if period > 0.002 && period < 0.05 {
+					self.periods[self.next] = period;
+					self.next = (self.next + 1) % PERIODS;
+					self.count = (self.count + 1).min(PERIODS);
+				}
 			}
-		}
-		if !self.works {
-			self.samples = 0;
+		} else {
+			self.count = 0;
 		}
 		self.last = Some(now);
 	}
 	/// The display's rate as the refreshes come: where they come at another rate than the system
 	/// says (a ProMotion display at 120 Hz while it reports 60, say), the measured one.
 	pub fn refresh_rate(&self, reported: f64) -> f64 {
-		if !self.works || self.samples < 60 {
+		if !self.works || self.count < PERIODS {
 			return reported;
 		}
-		let measured = 1.0 / self.period;
+		let mut sorted = self.periods;
+		sorted.sort_by(f64::total_cmp);
+		let measured = 1.0 / sorted[PERIODS / 2];
 		if (measured - reported).abs() > reported * 0.05 {
 			measured
 		} else {
