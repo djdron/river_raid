@@ -762,8 +762,9 @@ fn main() {
 	let mut last = Instant::now();
 	let mut title = String::new();
 	let mut last_pass = last;
-	let mut vsync = VsyncPacing::default(); // whether the display's refreshes pace the loop
-										 // -stats: once a second the frames run and the pictures shown, the time present() takes
+	// whether the display's refreshes pace the loop
+	let mut vsync = VsyncPacing::default();
+	// -stats: once a second the frames run and the pictures shown, the time drawing takes
 	let (mut stat_frames, mut stat_pictures, mut stat_present, mut stat_since) = (0u64, 0u64, Duration::ZERO, last);
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail(TITLE, &e.to_string()));
 
