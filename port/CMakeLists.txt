@@ -126,8 +126,9 @@ target_compile_options(status_check PRIVATE ${RR_WARNINGS})
 endif()
 
 # The game (river_raid) and the river viewer (river_view): window, sound and input through
-# SDL (sdl/host.h). SDL3 by default; RR_SDL2=ON uses SDL2 instead (for platforms SDL3 has
-# dropped, such as UWP on the Xbox). Uses an installed SDL if CMake finds one, otherwise
+# SDL (sdl/host.h). SDL3 by default; RR_SDL2=ON uses SDL2 instead (for platforms SDL3 does
+# not have, such as the Switch with devkitPro's SDL2; UWP is built on a fork of SDL3 that keeps it,
+# and can still be built on SDL2). Uses an installed SDL if CMake finds one, otherwise
 # downloads and builds it (static).
 option(RR_VIEWER "Build the SDL game and river viewer" ON)
 option(RR_SDL2 "Use SDL2 instead of SDL3" OFF)
