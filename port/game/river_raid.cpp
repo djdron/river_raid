@@ -535,17 +535,12 @@ int main(int argc, char **argv) {
 		last = now;
 		bool vsyncPaced = false;
 		if (!shotPath) {
-			const host::Pace pace = host::paceFor(vsync.refreshRate(displayRate()), tv.frameRate());
-			pending += dt * pace.rate;
+			const host::Pace pace = host::paceFor(displayRate(), tv.frameRate());
 			vsyncPaced = vsync.paced(pace, now);
-			if (vsyncPaced) {
-				// Drawing waits for the display's refresh (host::VsyncPacing): the refreshes pace
-				// the loop, one pass each. Round small timing jitter to whole refreshes. (Without
-				// the wait the sleep below paces the loop, and rounding would lose its oversleep.)
-				const double step = 1.0 / pace.refreshesPerFrame;
-				const double steps = std::round(pending / step);
-				if (std::abs(pending - steps * step) < step / 4) pending = steps * step;
-			}
+			// Drawing waits for the display's refresh (host::VsyncPacing): the frames follow the
+			// whole refreshes that have come, refreshesPerFrame each. Otherwise the clock.
+			if (vsyncPaced) pending += double(vsync.refreshes(dt, displayRate())) / pace.refreshesPerFrame;
+			else pending += dt * pace.rate;
 			if (pending < 1 && !vsyncPaced) {
 				// No new frame yet (a display faster than 60 Hz, or no vsync): wait for it instead
 				// of drawing the same picture again.
@@ -573,7 +568,7 @@ int main(int argc, char **argv) {
 			const double target = kSampleRate * 0.05;
 			const double queued = double(window.queuedSound());
 			const double correction = 1 + 0.005 * std::clamp((target - queued) / target, -1.0, 1.0);
-			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(vsync.refreshRate(displayRate()), tv.frameRate()).rate * correction);
+			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(displayRate(), tv.frameRate()).rate * correction);
 		}
 		samples.clear();
 
@@ -598,7 +593,7 @@ int main(int argc, char **argv) {
 		if (showStats && now - stats.since >= 1000000000) {
 			const double sec = double(now - stats.since) / 1e9;
 			std::fprintf(stderr, "display %.2f Hz, %s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
-				vsync.refreshRate(displayRate()), vsyncPaced ? "paced by the refreshes" : "paced by the clock",
+				displayRate(), vsyncPaced ? "paced by the refreshes" : "paced by the clock",
 				stats.frames / sec, stats.pictures / sec, stats.emulation / 1e6 / std::max(1L, stats.pictures),
 				stats.present / 1e6 / std::max(1L, stats.pictures), 1000.0 * double(window.queuedSound()) / kSampleRate);
 			stats = Stats();

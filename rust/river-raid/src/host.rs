@@ -179,33 +179,21 @@ pub fn pace_for(refresh_rate: f64, frame_rate: f64) -> Pace {
 /// present() returns at once). drawn() is told how long drawing and presenting a picture took:
 /// if 8 pictures in a row took less than a quarter of a refresh, nothing waits, and the loop is
 /// paced by the clock again, trying vsync anew every 2 seconds (after going full screen, say).
-/// While the refreshes pace it, refresh_rate() gives their rate as measured where it is not the
-/// one the system reports.
+/// While the refreshes pace it, the loop does not take one pass for one refresh: Metal in a
+/// window hands out its buffers about twice a refresh on a 60 Hz Mac, one pass waiting, the next
+/// not. refreshes() counts the whole refreshes the time since the last pass makes, so the frames
+/// follow the refreshes and not the passes.
 pub struct VsyncPacing {
 	works: bool,
 	trying: bool,
 	quick: u32,
 	retry_at: std::time::Instant,
-	last: Option<std::time::Instant>,
-	periods: [f64; PERIODS],
-	next: usize,
-	count: usize,
+	part: f64,
 }
-
-const PERIODS: usize = 16;
 
 impl Default for VsyncPacing {
 	fn default() -> Self {
-		VsyncPacing {
-			works: true,
-			trying: false,
-			quick: 0,
-			retry_at: std::time::Instant::now(),
-			last: None,
-			periods: [0.0; PERIODS],
-			next: 0,
-			count: 0,
-		}
+		VsyncPacing { works: true, trying: false, quick: 0, retry_at: std::time::Instant::now(), part: 0.0 }
 	}
 }
 
@@ -214,52 +202,33 @@ impl VsyncPacing {
 		if !self.works && std::time::Instant::now() >= self.retry_at {
 			self.works = true;
 			self.quick = 0;
-			self.count = 0;
 		}
 		self.trying = pace.refreshes_per_frame > 0 && self.works;
+		if !self.trying {
+			self.part = 0.0;
+		}
 		self.trying
 	}
-	pub fn drawn(&mut self, took: std::time::Duration, refresh_rate: f64) {
-		let now = std::time::Instant::now();
-		if self.trying {
-			if refresh_rate > 0.0 && took.as_secs_f64() > 0.25 / refresh_rate {
-				self.quick = 0;
-			} else {
-				self.quick += 1;
-				if self.quick >= 8 {
-					self.works = false;
-					self.retry_at = now + std::time::Duration::from_secs(2);
-					self.count = 0;
-				}
-			}
-			// the time from picture to picture while the refreshes pace the loop: one refresh
-			// each; the last 16 kept, their median taken (an adaptive display changes its rate)
-			if let Some(last) = self.last {
-				let period = (now - last).as_secs_f64();
-				if period > 0.002 && period < 0.05 {
-					self.periods[self.next] = period;
-					self.next = (self.next + 1) % PERIODS;
-					self.count = (self.count + 1).min(PERIODS);
-				}
-			}
-		} else {
-			self.count = 0;
-		}
-		self.last = Some(now);
+	/// The whole refreshes that `seconds` since the last pass make, the rest kept for the next
+	/// pass (a quarter of a refresh's timing jitter either way still counts as a whole one).
+	pub fn refreshes(&mut self, seconds: f64, refresh_rate: f64) -> i32 {
+		self.part += seconds * refresh_rate;
+		let whole = (self.part + 0.25).floor();
+		self.part -= whole;
+		whole as i32
 	}
-	/// The display's rate as the refreshes come: where they come at another rate than the system
-	/// says (a ProMotion display at 120 Hz while it reports 60, say), the measured one.
-	pub fn refresh_rate(&self, reported: f64) -> f64 {
-		if !self.works || self.count < PERIODS {
-			return reported;
+	pub fn drawn(&mut self, took: std::time::Duration, refresh_rate: f64) {
+		if !self.trying {
+			return;
 		}
-		let mut sorted = self.periods;
-		sorted.sort_by(f64::total_cmp);
-		let measured = 1.0 / sorted[PERIODS / 2];
-		if (measured - reported).abs() > reported * 0.05 {
-			measured
+		if refresh_rate > 0.0 && took.as_secs_f64() > 0.25 / refresh_rate {
+			self.quick = 0;
 		} else {
-			reported
+			self.quick += 1;
+			if self.quick >= 8 {
+				self.works = false;
+				self.retry_at = std::time::Instant::now() + std::time::Duration::from_secs(2);
+			}
 		}
 	}
 }

@@ -688,18 +688,15 @@ fn main() {
 		let now = Instant::now();
 		let dt = (now - last).as_secs_f64().min(0.1);
 		last = now;
-		let display = vsync.refresh_rate(refresh_rate(canvas.window()));
+		let display = refresh_rate(canvas.window());
 		let pace = pace_for(display, tv.frame_rate());
-		pending += dt * pace.rate;
 		let vsync_paced = vsync.paced(&pace);
+		// drawing waits for the display's refresh (VsyncPacing): the frames follow the whole
+		// refreshes that have come, refreshes_per_frame each; otherwise the clock
 		if vsync_paced {
-			// the last picture waited for the refresh: the refreshes pace the loop, a pass each;
-			// small timing jitter is rounded to whole refreshes
-			let step = 1.0 / pace.refreshes_per_frame as f64;
-			let steps = (pending / step).round();
-			if (pending - steps * step).abs() < step / 4.0 {
-				pending = steps * step;
-			}
+			pending += vsync.refreshes(dt, display) as f64 / pace.refreshes_per_frame as f64;
+		} else {
+			pending += dt * pace.rate;
 		}
 		if pending < 1.0 && !vsync_paced {
 			// no new frame yet: wait for it instead of drawing the same picture again

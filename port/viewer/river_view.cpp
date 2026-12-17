@@ -716,7 +716,7 @@ int main(int argc, char **argv) {
 		// The pace of the game's own (host::paceFor): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
 		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
-		const host::Pace pace = host::paceFor(vsync.refreshRate(window.refreshRate()), tv.frameRate());
+		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
 		const bool vsyncPaced = vsync.paced(pace, now);
 		const double speed = paused || shotPath ? 0 : kSpeeds[speedIndex];
 		if (!vsyncPaced && !shotPath && speed == 0) {
@@ -727,13 +727,9 @@ int main(int argc, char **argv) {
 		}
 		lastPass = host::Host::ticksNs();
 		if (speed != 0) {
-			pending += kSpeeds[speedIndex] * dt * pace.rate;
-			if (vsyncPaced && kSpeeds[speedIndex] != 0) {
-				// one pass a refresh: small timing jitter rounded to whole refreshes' worth of frames
-				const double step = std::fabs(kSpeeds[speedIndex]) / pace.refreshesPerFrame;
-				const double steps = std::round(pending / step);
-				if (std::fabs(pending - steps * step) < step / 4) pending = steps * step;
-			}
+			// paced by the refreshes: the frames follow the whole refreshes that have come
+			if (vsyncPaced) pending += kSpeeds[speedIndex] * vsync.refreshes(dt, window.refreshRate()) / pace.refreshesPerFrame;
+			else pending += kSpeeds[speedIndex] * dt * pace.rate;
 			// sound: at x1 frame by frame; faster or slower, for the real time from the registers of
 			// the frame shown (the engine follows the speed). Backwards the same, after draw(),
 			// which sets the registers of the frame shown: the frames come in reverse order, so it
@@ -787,7 +783,7 @@ int main(int argc, char **argv) {
 		if (shotPath) running = false;
 		const uint64_t t1 = host::Host::ticksNs();
 		window.present();
-		const double refresh = vsync.refreshRate(window.refreshRate());
+		const double refresh = window.refreshRate();
 		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
 		vsync.drawn(presentNs, refresh, host::Host::ticksNs());
 		statPictures++;

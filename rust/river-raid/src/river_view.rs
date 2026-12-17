@@ -879,7 +879,7 @@ fn main() {
 		// The pace of the game's own (pace_for): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
 		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
-		let pace = pace_for(vsync.refresh_rate(refresh_rate(canvas.window())), tv.frame_rate());
+		let pace = pace_for(refresh_rate(canvas.window()), tv.frame_rate());
 		let vsync_paced = vsync.paced(&pace);
 		let moving = if paused || shot_path.is_some() { 0.0 } else { v };
 		if !vsync_paced && shot_path.is_none() && moving == 0.0 {
@@ -892,14 +892,11 @@ fn main() {
 		}
 		last_pass = Instant::now();
 		if moving != 0.0 {
-			pending += v * dt * pace.rate;
-			if vsync_paced && v != 0.0 {
-				// one pass a refresh: small timing jitter rounded to whole refreshes' worth of frames
-				let step = v.abs() / pace.refreshes_per_frame as f64;
-				let steps = (pending / step).round();
-				if (pending - steps * step).abs() < step / 4.0 {
-					pending = steps * step;
-				}
+			// paced by the refreshes: the frames follow the whole refreshes that have come
+			if vsync_paced {
+				pending += v * vsync.refreshes(dt, refresh_rate(canvas.window())) as f64 / pace.refreshes_per_frame as f64;
+			} else {
+				pending += v * dt * pace.rate;
 			}
 			// sound: at x1 frame by frame; faster or slower, for the real time from the registers of
 			// the frame shown (the engine follows the speed); backwards the same, after draw(),
@@ -973,7 +970,7 @@ fn main() {
 		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		canvas.present();
 		let present = t.elapsed();
-		let refresh = vsync.refresh_rate(refresh_rate(canvas.window()));
+		let refresh = refresh_rate(canvas.window());
 		vsync.drawn(present, refresh);
 		stat_pictures += 1;
 		stat_present += present;

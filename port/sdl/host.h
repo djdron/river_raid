@@ -149,58 +149,43 @@ inline Pace paceFor(double refreshRate, double frameRate) {
 // screen) or when the next buffer to draw into is taken (Metal, whose present() returns at once).
 // drawn() is told how long drawing and presenting a picture took: if 8 pictures in a row took
 // less than a quarter of a refresh, nothing waits, and the loop is paced by the clock again,
-// trying vsync anew every 2 seconds (after going full screen, say). While the refreshes pace it,
-// refreshRate() gives their rate as measured where it is not the one the system reports.
+// trying vsync anew every 2 seconds (after going full screen, say).
+// While the refreshes pace it, the loop does not take one pass for one refresh: Metal in a window
+// hands out its buffers about twice a refresh on a 60 Hz Mac, one pass waiting, the next not.
+// refreshes() counts the whole refreshes the time since the last pass makes, so the frames follow
+// the refreshes and not the passes.
 class VsyncPacing {
 public:
 	bool paced(const Pace &pace, uint64_t nowNs) {
 		if (!works_ && nowNs >= retryAtNs_) {
 			works_ = true;
 			quick_ = 0;
-			count_ = 0;
 		}
 		trying_ = pace.refreshesPerFrame && works_;
+		if (!trying_) part_ = 0;
 		return trying_;
 	}
-	void drawn(uint64_t drawNs, double refreshRate, uint64_t nowNs) {
-		if (trying_) {
-			if (refreshRate > 0 && double(drawNs) > 0.25e9 / refreshRate) quick_ = 0;
-			else if (++quick_ >= 8) {
-				works_ = false;
-				retryAtNs_ = nowNs + 2000000000ull;
-				count_ = 0;
-			}
-			// the time from picture to picture while the refreshes pace the loop: one refresh
-			// each; the last 16 kept, their median taken (an adaptive display changes its rate)
-			const double period = double(nowNs - lastNs_) / 1e9;
-			if (lastNs_ && period > 0.002 && period < 0.05) {
-				periods_[next_] = period;
-				next_ = (next_ + 1) % kPeriods;
-				if (count_ < kPeriods) count_++;
-			}
-		} else {
-			count_ = 0;
-		}
-		lastNs_ = nowNs;
+	// The whole refreshes that `seconds` since the last pass make, the rest kept for the next
+	// pass (a quarter of a refresh's timing jitter either way still counts as a whole one).
+	int refreshes(double seconds, double refreshRate) {
+		part_ += seconds * refreshRate;
+		const int whole = int(std::floor(part_ + 0.25));
+		part_ -= whole;
+		return whole;
 	}
-	// The display's rate as the refreshes come: where they come at another rate than the system
-	// says (a ProMotion display at 120 Hz while it reports 60, say), the measured one.
-	double refreshRate(double reported) const {
-		if (!works_ || count_ < kPeriods) return reported;
-		double sorted[kPeriods];
-		std::copy(periods_, periods_ + kPeriods, sorted);
-		std::nth_element(sorted, sorted + kPeriods / 2, sorted + kPeriods);
-		const double measured = 1 / sorted[kPeriods / 2];
-		return std::abs(measured - reported) > reported * 0.05 ? measured : reported;
+	void drawn(uint64_t drawNs, double refreshRate, uint64_t nowNs) {
+		if (!trying_) return;
+		if (refreshRate > 0 && double(drawNs) > 0.25e9 / refreshRate) quick_ = 0;
+		else if (++quick_ >= 8) {
+			works_ = false;
+			retryAtNs_ = nowNs + 2000000000ull;
+		}
 	}
 private:
-	static constexpr int kPeriods = 16;
 	bool works_ = true, trying_ = false;
 	int quick_ = 0;
 	uint64_t retryAtNs_ = 0;
-	uint64_t lastNs_ = 0;
-	double periods_[kPeriods] = {};
-	int next_ = 0, count_ = 0;
+	double part_ = 0;
 };
 
 
