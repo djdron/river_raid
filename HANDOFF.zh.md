@@ -63,6 +63,8 @@
 ## 分支 `oop`（已合并到 `main`）
 本分支（自 `dli_removed`）是同一个游戏，用各自保存状态的对象写成：飞机、它的子弹、河道生成器（`RiverGen`，只管河道）、河上的物体（`Objects`，每种行为一个类）、坦克、它的炮弹和导弹、玩家、面板、声音、屏幕上的河；`World` 让河道和物体一起推进，`Game` 持有一切并运行每一帧。字节和 BCD 与原版的存放方式相同，没有浮点数；没有 player-missile 内存，也没有任何 DLI 模型（`RR_DISPLAY` 已去掉：显示就是 `dli_removed` 的几何）。与河的碰撞看每一行的岸（河岸和水在哪里），由生成器根据它的岸边片段记下。一行只是它的岸以及其上是哪个装饰的哪一行：装饰是独立的对象（`River::decorations`），也没有屏幕内存；`lineBytes()` 按原版屏幕内存中的样子画出一行，与原版的 RAM 只比较最上一行。它的运行与 `dli_removed` 相同，只有少数碰撞只在游戏读取的地方计算（在敌人下方的爆炸不再让飞机穿过那个敌人：[docs/DLI_REMOVAL.zh.md](docs/DLI_REMOVAL.zh.md)，“只在游戏读取的地方计算”）：`port/tools/trace/compare.sh` 把 17 段录制与参考提交逐帧比较（`-quick`：5 段）。每个类列出自己在原版 RAM 中的字节（`mapRam`），因此 `game_check` 和 ZX 移植的检查仍然可用。显示的检测与 ZX 移植相同：空的精灵或物体碰不到任何东西，一行按它两端的色钟与河流行的空隙比较（`rowTouches`），不按 playfield 裁剪任何东西（幽灵模式的飞机保持在它上方）。步骤：[docs/OOP.zh.md](docs/OOP.zh.md)。一帧的显示分两步：`collide()` 放置物体并算出碰撞，`drawRiver()` 按它留下的行（`objRows()`）绘制。 同一移植版的 Rust 版，用于学习：`rust/`（`rr-core`、`rr-trace`、基于 SDL3 的 `river-raid`），用 `rust/check.sh` 与 C++ 版对照（17 局全部相同；[rust/README.zh.md](rust/README.zh.md)）。
 
+自 2026 年 12 月起，`main` 就是这个分支；运行原版显示列表中断的精确移植版（之前的 `main`）是标签 `dli_exact`。
+
 ## 方法
 规则先从反汇编中读出，再用参考记录检验（`tools/verify_trace.py`，然后是 C++ 比对工具）。记录本身只用来找该看哪里。不应改变行为的修改（重命名、重构）用 `port/tools/equivalence` 与旧提交对比：要求 0 差异，并通过 [port/README.zh.md](port/README.zh.md)“验证”中的所有检查。面向对象的重写（分支 `oop`）则用 `port/tools/trace/compare.sh` 检查：游戏的 17 段录制与参考提交逐帧对比。
 
@@ -72,6 +74,7 @@
 - 代码中没有 ROM 数据：卡带的表通过具名访问函数读取（`port/src/rom.h`）。
 - 默认颜色：PAL，Altirra 的模型；NTSC 和 atari800 的模型用按键切换。
 - 窗口显示游戏画面（364×200 (`-pal`: 364×213)，含完整的滚动字幕），而不是带黑边的整帧（`-border`、O）；先清晰地整数倍放大，再平滑缩放（`-filter`、L）。
+- 河流区域默认在 GPU 上用纹理拼出，就像 ZX Next 和 TS-Conf 移植版使用硬件精灵（`-render sprites`；`port/sdl/sprite_render.cpp`、`rust/river-raid/src/sprite_render.rs`）；`-render buffer`（G）逐像素绘制。两者画面相同，用 `-check_render` 检查过。
 - 游戏结束时的周期竞争（帧计数器在该帧 VBI 之前还是之后被重置，取决于主循环的周期，见 [port/README.zh.md](port/README.zh.md) 的“验证”）有意不重现。
 - 在 60/120 Hz 的屏幕上，游戏锁定到屏幕（每秒 60.00 帧而不是 59.92；用 `-pal` 时在 50/100 Hz 的屏幕上为 50.00 而不是 49.86），声音相应重新采样。
 - PAL/NTSC 也可以在游戏中切换（P；手柄 Back + Start）：机器作为另一种重新开机；在 Xbox 上电视切换到 50 Hz 再切回。

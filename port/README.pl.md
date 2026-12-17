@@ -37,12 +37,15 @@ Bez argumentów sama znajduje ROM (zob. `rom`) i startuje jak kartridż: tryb de
 | `-palette altirra\|atari800` | model kolorów: `altirra` (domyślnie) lub `atari800` (ciemniejsze tony średnie). V przełącza w trakcie gry |
 | `-border` | pokazuje całą klatkę z czarną ramką (384×240 bez 10 kolumn z każdej strony), jak emulatory. Domyślnie okno pokazuje tylko obraz gry z całym przewijanym paskiem, 364×200 (`-pal`: 364×213), więc na pełnym ekranie jest on o około 20% większy, a okno o tyle samo niższe. O przełącza w trakcie gry |
 | `-filter sharp\|nearest\|linear` | jak obraz jest skalowany do okna lub ekranu: `sharp` (domyślnie) skaluje o całkowitą wielokrotność z ostrymi pikselami, a potem płynnie do docelowego rozmiaru, więc pozostaje ostry, a każdy piksel ma ten sam rozmiar; `nearest` to zwykłe bloki, ale przy niecałkowitej skali (w poziomie zawsze, bo piksele Atari nie są kwadratowe) niektóre kolumny wychodzą o piksel ekranu szersze; `linear` jest gładki i rozmyty. L przełącza w trakcie gry |
+| `-render sprites\|buffer` | jak rysowany jest obszar rzeki: `sprites` (domyślnie) składa go na GPU z tekstur, tak jak porty na ZX Spectrum Next i TS-Conf rysują obiekty sprite'ami sprzętowymi: linie rzeki leżą w teksturze-pierścieniu, każda rysowana raz, a każdy obiekt, samolot, czołg i jego pocisk to małe tekstury (`sdl/sprite_render.cpp`); `buffer` rysuje go piksel po pikselu w obrazie. Oba dają ten sam obraz; `-stats` pokazuje, który sposób działa. G przełącza w czasie gry |
 | `-fullscreen` | start od razu na pełnym ekranie (F przełącza; z `-fullscreen_exclusive` w jego trybie) |
 | `-fullscreen_exclusive` | pełny ekran (F) przełącza wyświetlacz w tryb wyłączny w rozdzielczości pulpitu i 60 Hz, z `-pal` 50 Hz, albo ich wielokrotności (120, 100…), najbliższej częstotliwości pulpitu (P przełącza razem z komputerem), więc gra wiąże się z nim; jeśli wyświetlacz nie ma żadnej z nich, pełny ekran zostaje na pulpicie bez zmian. Po wyjściu z pełnego ekranu wraca tryb pulpitu. Nie działa w Wayland, który nie pozwala programom zmieniać trybu wyświetlacza |
 | `-stats` | wypisuje renderer i częstotliwość ekranu, potem co sekundę: co nadaje tempo grze (odświeżenia ekranu czy zegar), klatki i obrazy na sekundę, czas emulacji i rysowania (z czekaniem na vsync) oraz kolejkę dźwięku |
 | `-nosound` | bez dźwięku |
 
 Tytuł okna pokazuje komputer (PAL lub NTSC), bieżące kolory i skalowanie. Na ekranie 60 Hz (lub 120 Hz...) gra działa dokładnie z jego częstotliwością (60 zamiast 59,92 klatek na sekundę Atari), więc każda klatka jest widoczna równie długo; na innych ekranach z częstotliwością Atari. Tam, gdzie rysowanie obrazu czeka na odświeżenie ekranu (na pełnym ekranie pod Windows; na Macu także w oknie, gdzie Metal czeka na kolejny bufor, a nie w present()), tempo nadają odświeżenia: klatki idą za całymi odświeżeniami, które minęły, więc dodatkowy obraz pomiędzy tylko pokazuje tę samą klatkę jeszcze raz; w pozostałych przypadkach tempo nadaje zegar i każda klatka jest rysowana raz, gdy przychodzi na nią pora.
+
+Jeśli system wstrzyma grę na dłużej niż 0,1 s (na przykład przy przełączaniu okien), gra toczy się dalej od tej chwili, zamiast nadrabiać opuszczone klatki naraz, a dźwięk ani się nie opóźnia, ani nie urywa. Gdy okno jest przeciągane albo zmienia się jego rozmiar (na Macu: zmienia się rozmiar), gra toczy się dalej, a obraz nadąża za oknem: system trzyma wtedy program we własnej pętli, a przebiegi gry uruchamiają zdarzenia expose z SDL, przechwytywane przez event watch. Windows pokazuje wtedy około 30 obrazów na sekundę, przy zmianie rozmiaru trochę mniej.
 
 Przykłady: `river_raid -bridge 30` startuje przy moście 30; `river_raid -seed 12345` to inna rzeka; `river_raid -seed 12345 -bridge 80` to ta rzeka w najtrudniejszej postaci.
 
@@ -62,6 +65,7 @@ Po włączeniu tryb demonstracyjny przelatuje nad rzeką. START rozpoczyna grę;
 | O | tylko obraz gry / cała klatka z ramką |
 | P | drugi komputer, NTSC / PAL, włączony od nowa (jak `-pal`; na Xbox telewizor przechodzi na 50 Hz i z powrotem) |
 | L | skalowanie: sharp / nearest / linear |
+| G | obszar rzeki: na GPU z tekstur / piksel po pikselu (jak `-render`) |
 | F7 / F8 | zapisać stan gry / wrócić do niego (w pamięci, do wyjścia) |
 | Esc | wyjście z pełnego ekranu |
 | kliknięcie myszą | ukrywa wskaźnik myszy, dopóki mysz się nie ruszy (przejście na pełny ekran też) |
@@ -72,7 +76,7 @@ Klawiatura steruje oboma joystickami, więc także jedna osoba może grać w gr�
 ```
 river_view [rom] [opcje]
 ```
-Pokazuje tryb demonstracyjny oryginału, przelot nad rzeką, który gra odtwarza, gdy nikt nie wciska START: po włączeniu ekran wypełnia się rzeką gry 1, która potem przewija się o 1 linię na klatkę; statki i helikoptery budzą się i pływają, czołgi jadą do mostów i strzelają, helikoptery wystrzeliwują rakiety (przeniesiona logika gry, `src/game*.cpp`); poniżej panel i przewijany pasek z autorami, „Press START key” i tęczowym logo Activision. Opcje są takie jak w grze: `rom`, `-os`, `-seed`, `-bridge` (przeglądarka najpierw dolatuje do niego od początku rzeki, samą rzeką, dla 9999 to kilka sekund, i pokazuje go tak, jak wyglądałby w locie; wstecz można oglądać aż do początku), `-random`, `-pal`, `-colours`, `-palette`, `-border`, `-filter`; oraz własna `-sound`: tryb demonstracyjny z dźwiękiem (zob. M). `-stats` jak w grze. Tempo przeglądarki jest takie jak gry: przy x1 każda klatka zostaje na ekranie tak samo długo.
+Pokazuje tryb demonstracyjny oryginału, przelot nad rzeką, który gra odtwarza, gdy nikt nie wciska START: po włączeniu ekran wypełnia się rzeką gry 1, która potem przewija się o 1 linię na klatkę; statki i helikoptery budzą się i pływają, czołgi jadą do mostów i strzelają, helikoptery wystrzeliwują rakiety (przeniesiona logika gry, `src/game*.cpp`); poniżej panel i przewijany pasek z autorami, „Press START key” i tęczowym logo Activision. Opcje są takie jak w grze: `rom`, `-os`, `-seed`, `-bridge` (przeglądarka najpierw dolatuje do niego od początku rzeki, samą rzeką, dla 9999 to kilka sekund, i pokazuje go tak, jak wyglądałby w locie; wstecz można oglądać aż do początku), `-random`, `-pal`, `-colours`, `-palette`, `-border`, `-filter`, `-render`; oraz własna `-sound`: tryb demonstracyjny z dźwiękiem (zob. M). `-stats` jak w grze. Tempo przeglądarki jest takie jak gry: przy x1 każda klatka zostaje na ekranie tak samo długo.
 
 Litery i cyfry 1–9 pochodzą z czcionki systemu, której nie ma w kartridżu. Port ma wbudowaną czcionkę AltirraOS: wolnego zamiennika systemu dostarczanego z atari800 (licencja: kopiowanie i modyfikacja dozwolone z zachowaniem informacji o prawach autorskich, zob. `src/os_font.cpp`); z nią powstały też ślady wzorcowe. `-os plik` bierze czcionkę systemu samego Atari z obrazu ROM systemu (10 KB lub 16 KB) albo z pliku czcionki 1 KB.
 
@@ -92,6 +96,7 @@ Litery i cyfry 1–9 pochodzą z czcionki systemu, której nie ma w kartridżu. 
 | V | model kolorów Altirra / atari800 |
 | O | tylko obraz gry / cała klatka z ramką |
 | L | skalowanie: sharp / nearest / linear |
+| G | obszar rzeki: na GPU z tekstur / piksel po pikselu (jak `-render`) |
 | M | dźwięk wł. / wył.: pociski czołgów, rakiety helikopterów i silnik samolotu, jak w grze (nie z oryginału, gdzie tryb demonstracyjny jest cichy); przy ruchu naprzód z każdą prędkością, silnik idzie za nią jak w samolocie, który przyspiesza lub zwalnia; wstecz dźwięk leci od tyłu, jak przewijana taśma |
 | Esc | wyjście z pełnego ekranu |
 | kliknięcie myszą | ukrywa wskaźnik myszy, dopóki mysz się nie ruszy (przejście na pełny ekran też) |
@@ -175,7 +180,7 @@ Każde wywołanie `World::nextLine()` tworzy nową górną linię ekranu:
 Generowanie nie zależy ani od gracza, ani od `RANDOM`. Sprawdzono to na przebiegu wzorcowym: różne ziarna POKEY, a także przebieg bota wobec lotu bez wejścia, dają ten sam stan w każdej linii.
 
 ## Weryfikacja
-Sprawdzenia wobec oryginału poniżej wykonano w gałęzi `main`, której wyświetlanie wykonuje przerwanie listy wyświetlania oryginału. Ta gałąź gra tak jak `dli_removed` (`tools/trace/compare.sh`), poza kilkoma kolizjami liczonymi tylko tam, gdzie gra je czyta; obie różnią się od oryginału tylko kolizjami ([docs/DLI_REMOVAL.pl.md](../docs/DLI_REMOVAL.pl.md)).
+Sprawdzenia wobec oryginału poniżej wykonano w dokładnym porcie (tag `dli_exact`, do grudnia 2026 gałąź `main`), którego wyświetlanie wykonuje przerwanie listy wyświetlania oryginału. Ta gałąź gra tak jak `dli_removed` (`tools/trace/compare.sh`), poza kilkoma kolizjami liczonymi tylko tam, gdzie gra je czyta; obie różnią się od oryginału tylko kolizjami ([docs/DLI_REMOVAL.pl.md](../docs/DLI_REMOVAL.pl.md)).
 
 - Od stanu wzorcowego: 119 758 linii całej rzeki (120 000 klatek), 0 różnic w stanie i w liniach bitmapy.
 - Od zera (`startGame(1)`, bez emulatora): po 165 liniach wypełniających ekran stan zgadza się z oryginałem, potem 29 757 linii bez różnic.
@@ -221,7 +226,7 @@ port/build/game_check rom/River_Raid.rom out/ram.bin out/random.log 25 5974 -att
 ```
 
 Gdzie wynik oryginału zależy od taktów procesora:
-- DLI (`display.cpp` w gałęzi `main`) działa z liczeniem taktów tak, jak emulator wzorcowy rozkłada linię skanowania: na początku pobrania player/missile i listy wyświetlania, procesor do taktu 28, potem rysowana jest cała linia (wraz z kolizjami), potem pobrania danych ekranu, WSYNC na takcie 106. Wiadomo więc, czy odczyt rejestru kolizji widzi już bieżącą linię: pocisk dotykający obiektu tylko w linii odczytu liczy się na moście (ta ścieżka czyta po takcie 28), a gdzie indziej nie, jak w oryginale.
+- DLI (`display.cpp` w tagu `dli_exact`) działa z liczeniem taktów tak, jak emulator wzorcowy rozkłada linię skanowania: na początku pobrania player/missile i listy wyświetlania, procesor do taktu 28, potem rysowana jest cała linia (wraz z kolizjami), potem pobrania danych ekranu, WSYNC na takcie 106. Wiadomo więc, czy odczyt rejestru kolizji widzi już bieżącą linię: pocisk dotykający obiektu tylko w linii odczytu liczy się na moście (ta ścieżka czyta po takcie 28), a gdzie indziej nie, jak w oryginale.
 - Migawka RAM-u jest robiona na końcu klatki; zwykle pętla główna oryginału czeka wtedy na następną klatkę (AE99–AE9E). Zaraz po starcie gry, gdy rzeka jest wypełniana na nowo po 2 linie na klatkę, czasem wciąż rysuje drugą linię (1 klatka na wypełnienie). `game_check` zgłasza takie klatki osobno i ich nie porównuje; następna klatka jest znowu identyczna.
 - Nie zamodelowane: koniec gry. Logika gry w pętli głównej zaczyna się w linii 160 i dzieli procesor z DLI i VBI (linia 248). W klatce końca gry sprawdzenie rekordu i jego bajty kontrolne (sub $B261, $B298) zajmują tysiące taktów, więc `sub_B21A` ustawia licznik klatek na $FF przed VBI, po nim albo (gra dla dwóch) dopiero w następnej klatce, zależnie od taktów wszystkiego przed nim w tej klatce. Port robi to przed VBI; wtedy licznik klatek może różnić się o jeden, co przesuwa następny tryb demonstracyjny o klatkę. Odtworzenie tego wymagałoby liczby taktów całej pętli głównej w tej klatce (wraz z obsługą przerwań systemu).
 
@@ -237,6 +242,8 @@ oracle/rr_oracle rom/River_Raid.rom oracle/scripts/start_only.txt 3000 out -bot 
 port/build/sound_check rom/River_Raid.rom out/vbi.bin out/pokey.log out/random.log
 port/build/sound_render out/pokey.log port.wav
 ```
+
+Dwa sposoby rysowania obszaru rzeki (`-render`) porównuje się piksel po pikselu: `river_raid -check_render N[:start@F]` gra N klatek (z `start@F` gra zaczęta w klatce F, z przytrzymanym „w górę” i ogniem), `river_view -check_render N` pokazuje N klatek trybu demonstracyjnego (co 97. to chwila z przeszłości); każda klatka jest rysowana na oba sposoby, różniące się klatki są wypisywane, a kod wyjścia to 1, jeśli takie są. 0 różnic w przebiegach po 3000–15 000 klatek: NTSC i PAL, oba modele kolorów, `-bridge 60`, inne rzeki; programy w Rust tak samo.
 
 ## Jeszcze nie zrobione
 - Samo włączenie (A000–A17C: pierwsze 38 klatek przed trybem demonstracyjnym) jest rysowane jako pusty ekran; `Game::powerOn` nie jest jeszcze dokładny.

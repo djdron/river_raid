@@ -37,12 +37,15 @@ Without arguments it finds the ROM by itself (see `rom`) and starts like the car
 | `-palette altirra\|atari800` | the colour model: `altirra` (default) or `atari800` (darker middle tones). V switches while playing |
 | `-border` | shows the whole frame with its black border (384×240 less 10 columns at each side), as emulators do. By default the window shows only the game's picture with the whole scrolling line, 364×200 (`-pal`: 364×213), so in full screen it is about 20% larger, and a window is that much lower. O switches while playing |
 | `-filter sharp\|nearest\|linear` | how the picture is scaled to the window or screen: `sharp` (default) scales by whole numbers with sharp pixels and then smoothly to the final size, so it stays sharp and every pixel is the same size; `nearest` is plain blocks, but at a scale that is not a whole number (always so across, as Atari pixels are not square) some columns come out one screen pixel wider; `linear` is smooth and blurred. L switches while playing |
+| `-render sprites\|buffer` | how the river area is drawn: `sprites` (default) puts it together on the GPU from textures, as the ZX Spectrum Next and TS-Conf ports draw the objects with hardware sprites: the river's lines in a ring texture, each drawn once, and every object, the plane, the tank and its shell as small textures (`sdl/sprite_render.cpp`); `buffer` draws it pixel by pixel into the picture. Both give the same picture; `-stats` shows which is in use. G switches while playing |
 | `-fullscreen` | starts in full screen (F switches; with `-fullscreen_exclusive` in its mode) |
 | `-fullscreen_exclusive` | full screen (F) switches the display to an exclusive mode at the desktop's resolution and 60 Hz, 50 Hz with `-pal`, or a multiple of it (120, 100...), the one nearest the desktop's rate (P switches with the machine), so the game locks to it; if the display has none of them, full screen stays on the desktop as it is. Back from full screen, the desktop's mode returns. Not on Wayland, which does not let programs change the display's mode |
 | `-stats` | prints the renderer and the display's rate, then once a second what paces the game (the display's refreshes or the clock), frames and pictures a second, the time for emulation and for drawing (with the wait for vsync) and the sound queue |
 | `-nosound` | no sound |
 
 The window title shows the machine (PAL or NTSC), the colours and the scaling in use. On a display at 60 Hz (or 120 Hz...) the game runs at exactly the display's rate (60 instead of the Atari's 59.92 frames per second), so every frame stays on screen equally long; on other displays at the Atari's rate. Where drawing a picture waits for the display's refresh (in full screen on Windows; on a Mac also in a window, where Metal waits for its next buffer rather than in present()), the refreshes pace the game, the frames following the whole refreshes that have come, so an extra picture in between only shows the same frame again; elsewhere the clock does, each frame drawn once, when it is due.
+
+If the system holds the game up for more than 0.1 s (switching windows, say), the game goes on from that moment instead of running the frames it missed in a burst, and the sound neither lags nor runs dry. While the window is moved or resized (on a Mac, resized), the game keeps running and the picture follows the window: the system holds the program in its own loop then, and SDL's expose events, caught by an event watch, run the game's passes. Windows shows about 30 pictures a second then, a few less while resizing.
 
 Examples: `river_raid -bridge 30` starts at bridge 30; `river_raid -seed 12345` is a different river; `river_raid -seed 12345 -bridge 80` is that river at its hardest.
 
@@ -62,6 +65,7 @@ After power-on the attract mode flies over the river. START begins a game; SELEC
 | O | the game's picture only / the whole frame with its border |
 | P | another machine, NTSC / PAL, switched on again (as `-pal`; on the Xbox the TV goes to 50 Hz and back) |
 | L | scaling: sharp / nearest / linear |
+| G | the river area: on the GPU from textures / pixel by pixel (as `-render`) |
 | F7 / F8 | save the game's state / go back to it (in memory, until quitting) |
 | Esc | leave full screen |
 | mouse click | hides the mouse pointer until the mouse moves (so does going full screen) |
@@ -72,7 +76,7 @@ The keyboard drives both joysticks, so one person can play a two-player game too
 ```
 river_view [rom] [options]
 ```
-It shows the original's attract mode, the flight over the river it plays when nobody presses START: after power-on the screen fills with the river of game 1, which then scrolls 1 line per frame; ships and helicopters wake up and move, tanks drive to the bridges and fire, helicopters fire missiles (the ported game logic, `src/game*.cpp`); below are the status panel and the scrolling line with the credits, "Press START key" and the rainbow Activision logo. The options are those of the game: `rom`, `-os`, `-seed`, `-bridge` (the viewer first flies there from the start of the river, the river only, a few seconds for 9999, and shows it as the flight would; the way back to the start can be looked at), `-random`, `-pal`, `-colours`, `-palette`, `-border`, `-filter`; and its own `-sound`: the attract mode with sound (see M). `-stats` as the game's. The viewer is paced as the game: at x1 every frame stays on screen equally long.
+It shows the original's attract mode, the flight over the river it plays when nobody presses START: after power-on the screen fills with the river of game 1, which then scrolls 1 line per frame; ships and helicopters wake up and move, tanks drive to the bridges and fire, helicopters fire missiles (the ported game logic, `src/game*.cpp`); below are the status panel and the scrolling line with the credits, "Press START key" and the rainbow Activision logo. The options are those of the game: `rom`, `-os`, `-seed`, `-bridge` (the viewer first flies there from the start of the river, the river only, a few seconds for 9999, and shows it as the flight would; the way back to the start can be looked at), `-random`, `-pal`, `-colours`, `-palette`, `-border`, `-filter`, `-render`; and its own `-sound`: the attract mode with sound (see M). `-stats` as the game's. The viewer is paced as the game: at x1 every frame stays on screen equally long.
 
 Letters and digits 1–9 come from the OS font, which is not in the cartridge. The port has the font of AltirraOS built in: the free replacement OS that ships with atari800 (licence: copying and modification permitted with the copyright notice kept, see `src/os_font.cpp`); the reference traces were made with it too. `-os file` takes the font of Atari's own OS from an OS ROM image (10 KB or 16 KB) or a 1 KB font file.
 
@@ -92,6 +96,7 @@ Letters and digits 1–9 come from the OS font, which is not in the cartridge. T
 | V | Altirra / atari800 colour model |
 | O | the game's picture only / the whole frame with its border |
 | L | scaling: sharp / nearest / linear |
+| G | the river area: on the GPU from textures / pixel by pixel (as `-render`) |
 | M | sound on / off: tank shells, helicopter missiles and a plane's engine, as in a game (not in the original, whose attract mode is silent); when flying forward, at any speed, the engine following it as a plane speeding up or slowing down; backwards, played backwards like a tape |
 | Esc | leave full screen |
 | mouse click | hides the mouse pointer until the mouse moves (so does going full screen) |
@@ -175,7 +180,7 @@ Each `World::nextLine()` call produces a new top line of the screen:
 Generation depends neither on the player nor on `RANDOM`. This was checked on the reference runner: different POKEY seeds, and a bot run vs. flying without input, give the same state on every line.
 
 ## Verification
-The checks against the original below were made on the `main` branch, whose display runs the original's display list interrupt. This branch plays as `dli_removed` (`tools/trace/compare.sh`) but for a few collisions worked out only where the game reads them; both differ from the original only in the collisions ([docs/DLI_REMOVAL.md](../docs/DLI_REMOVAL.md)).
+The checks against the original below were made on the exact port (the tag `dli_exact`, the `main` branch until December 2026), whose display runs the original's display list interrupt. This branch plays as `dli_removed` (`tools/trace/compare.sh`) but for a few collisions worked out only where the game reads them; both differ from the original only in the collisions ([docs/DLI_REMOVAL.md](../docs/DLI_REMOVAL.md)).
 
 - Starting from the reference state: 119 758 lines of the whole river (120 000 frames), 0 differences in state and in bitmap lines.
 - From scratch (`startGame(1)`, no emulator): after the 165 lines that fill the screen the state matches the original, then 29 757 lines without differences.
@@ -221,7 +226,7 @@ port/build/game_check rom/River_Raid.rom out/ram.bin out/random.log 25 5974 -att
 ```
 
 Where the original's result depends on CPU cycles:
-- The DLI (`display.cpp` on the `main` branch) runs with cycle counts, as the reference emulator times a scanline: player/missile and display list fetches at the start, the CPU up to cycle 28, then the whole line is drawn (collisions included), then screen data fetches, WSYNC at cycle 106. So it is known whether a collision register read already sees the current scanline: a bullet touching an object only on the scanline of the read counts on a bridge (that path reads after cycle 28) and not elsewhere, as in the original.
+- The DLI (`display.cpp` at the tag `dli_exact`) runs with cycle counts, as the reference emulator times a scanline: player/missile and display list fetches at the start, the CPU up to cycle 28, then the whole line is drawn (collisions included), then screen data fetches, WSYNC at cycle 106. So it is known whether a collision register read already sees the current scanline: a bullet touching an object only on the scanline of the read counts on a bridge (that path reads after cycle 28) and not elsewhere, as in the original.
 - The RAM snapshot is taken at the end of the frame; normally the original's main loop is then waiting for the next frame (AE99–AE9E). Right after the start of a game, while the river is refilled at 2 lines per frame, it is sometimes still drawing the second line (1 frame per refill). `game_check` reports such frames separately and does not compare them; the next frame is identical again.
 - Not modelled: the game over. The main loop's game logic starts at scanline 160 and shares the CPU with the DLI and the VBI (scanline 248). In the game-over frame the high-score check and its check bytes (sub $B261, $B298) take thousands of cycles, so `sub_B21A` sets the frame counter to $FF before the VBI, after it, or (two-player game) only in the next frame, depending on the cycles of everything before it in that frame. The port does it before the VBI; then the frame counter can differ by one, which shifts the following attract mode by a frame. Reproducing it would need the cycle count of the whole main loop for that frame (including the OS interrupt handler).
 
@@ -237,6 +242,8 @@ oracle/rr_oracle rom/River_Raid.rom oracle/scripts/start_only.txt 3000 out -bot 
 port/build/sound_check rom/River_Raid.rom out/vbi.bin out/pokey.log out/random.log
 port/build/sound_render out/pokey.log port.wav
 ```
+
+The two ways of drawing the river area (`-render`) are compared pixel by pixel: `river_raid -check_render N[:start@F]` plays N frames (with `start@F` a game started at frame F and flown with up and fire held), `river_view -check_render N` shows N frames of the attract mode (every 97th a moment looked back at); each frame is drawn both ways, the frames that differ are printed, and the exit code is 1 if any do. 0 differences in runs of 3000–15 000 frames: NTSC and PAL, both colour models, `-bridge 60`, other rivers; the Rust programs the same.
 
 ## Not done yet
 - Power-on itself (A000–A17C: the first 38 frames before the attract mode) is drawn as an empty screen; `Game::powerOn` is not exact yet.

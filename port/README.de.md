@@ -37,12 +37,15 @@ Ohne Argumente findet es das ROM selbst (siehe `rom`) und startet wie das Modul:
 | `-palette altirra\|atari800` | das Farbmodell: `altirra` (Standard) oder `atari800` (dunklere Mitteltöne). V schaltet während des Spiels um |
 | `-border` | zeigt das ganze Bild mit seinem schwarzen Rand (384×240 abzüglich 10 Spalten an jeder Seite), wie Emulatoren es tun. Standardmäßig zeigt das Fenster nur das Spielbild mit der ganzen Laufschrift, 364×200 (`-pal`: 364×213), daher ist es im Vollbild etwa 20 % größer, und ein Fenster ist um so viel niedriger. O schaltet während des Spiels um |
 | `-filter sharp\|nearest\|linear` | wie das Bild auf Fenster oder Bildschirm skaliert wird: `sharp` (Standard) skaliert um ganze Zahlen mit scharfen Pixeln und dann weich auf die Endgröße, so bleibt es scharf und jedes Pixel gleich groß; `nearest` sind einfache Blöcke, aber bei nicht ganzzahligem Maßstab (waagerecht immer, da Atari-Pixel nicht quadratisch sind) werden manche Spalten ein Bildschirmpixel breiter; `linear` ist weich und unscharf. L schaltet während des Spiels um |
+| `-render sprites\|buffer` | wie der Flussbereich gezeichnet wird: `sprites` (Standard) setzt ihn auf der GPU aus Texturen zusammen, so wie die Portierungen für ZX Spectrum Next und TS-Conf die Objekte mit Hardware-Sprites zeichnen: die Flusszeilen in einer Ringtextur, jede einmal gezeichnet, und jedes Objekt, das Flugzeug, der Panzer und seine Granate als kleine Texturen (`sdl/sprite_render.cpp`); `buffer` zeichnet ihn Pixel für Pixel ins Bild. Beide ergeben dasselbe Bild; `-stats` zeigt, welche Art gerade läuft. G schaltet während des Spiels um |
 | `-fullscreen` | startet im Vollbild (F schaltet um; mit `-fullscreen_exclusive` in dessen Modus) |
 | `-fullscreen_exclusive` | Vollbild (F) schaltet die Anzeige in einen exklusiven Modus mit der Auflösung des Desktops und 60 Hz, mit `-pal` 50 Hz, oder einem Vielfachen (120, 100 …), dem der Rate des Desktops nächsten (P schaltet mit dem Gerät um), sodass sich das Spiel an sie bindet; hat die Anzeige keine davon, bleibt das Vollbild auf dem Desktop, wie er ist. Beim Verlassen des Vollbilds kehrt der Modus des Desktops zurück. Nicht unter Wayland, das Programme den Modus der Anzeige nicht ändern lässt |
 | `-stats` | gibt den Renderer und die Bildwiederholrate aus, dann einmal pro Sekunde, was das Tempo vorgibt (die Bildwiederholungen oder die Uhr), Frames und Bilder pro Sekunde, die Zeit für Emulation und Zeichnen (mit dem Warten auf vsync) und die Tonwarteschlange |
 | `-nosound` | kein Sound |
 
 Der Fenstertitel zeigt das Gerät (PAL oder NTSC), die aktuellen Farben und die Skalierung. Auf einem Bildschirm mit 60 Hz (oder 120 Hz ...) läuft das Spiel genau mit dessen Rate (60 statt der 59,92 Bilder pro Sekunde des Atari), damit jedes Bild gleich lang zu sehen ist; auf anderen Bildschirmen mit der Rate des Atari. Wo das Zeichnen eines Bildes auf die Bildwiederholung wartet (im Vollbild unter Windows; auf dem Mac auch im Fenster, wo Metal auf seinen nächsten Puffer wartet statt in present()), geben die Bildwiederholungen das Tempo vor: die Frames folgen den ganzen Wiederholungen, die vergangen sind, ein zusätzliches Bild dazwischen zeigt nur denselben Frame noch einmal; sonst gibt die Uhr das Tempo vor, und jeder Frame wird einmal gezeichnet, wenn er fällig ist.
+
+Hält das System das Spiel länger als 0,1 s auf (etwa beim Wechseln der Fenster), läuft das Spiel von diesem Moment an weiter, statt die verpassten Frames auf einmal nachzuholen, und der Ton hängt weder nach noch reißt er ab. Während das Fenster verschoben oder in der Größe verändert wird (auf dem Mac in der Größe verändert), läuft das Spiel weiter und das Bild folgt dem Fenster: Das System hält das Programm dann in seiner eigenen Schleife, und die Expose-Ereignisse von SDL, von einem Event-Watch abgefangen, lassen die Durchläufe des Spiels laufen. Windows zeigt dann etwa 30 Bilder pro Sekunde, beim Ändern der Größe etwas weniger.
 
 Beispiele: `river_raid -bridge 30` startet an Brücke 30; `river_raid -seed 12345` ist ein anderer Fluss; `river_raid -seed 12345 -bridge 80` ist dieser Fluss in seiner schwersten Form.
 
@@ -62,6 +65,7 @@ Nach dem Einschalten fliegt der Demo-Modus über den Fluss. START beginnt ein Sp
 | O | nur das Spielbild / das ganze Bild mit Rand |
 | P | das andere Gerät, NTSC / PAL, neu eingeschaltet (wie `-pal`; auf der Xbox geht der Fernseher auf 50 Hz und zurück) |
 | L | Skalierung: sharp / nearest / linear |
+| G | Flussbereich: auf der GPU aus Texturen / Pixel für Pixel (wie `-render`) |
 | F7 / F8 | Spielstand speichern / zu ihm zurückkehren (im Speicher, bis zum Beenden) |
 | Esc | Vollbild verlassen |
 | Mausklick | blendet den Mauszeiger aus, bis die Maus bewegt wird (ebenso der Wechsel ins Vollbild) |
@@ -72,7 +76,7 @@ Die Tastatur steuert beide Joysticks, sodass auch eine Person ein Spiel für zwe
 ```
 river_view [rom] [Optionen]
 ```
-Er zeigt den Demo-Modus des Originals, den Flug über den Fluss, der läuft, wenn niemand START drückt: Nach dem Einschalten füllt sich der Bildschirm mit dem Fluss von Spiel 1, der dann 1 Zeile pro Bild scrollt; Schiffe und Hubschrauber erwachen und bewegen sich, Panzer fahren zu den Brücken und feuern, Hubschrauber schießen Raketen (die portierte Spiellogik, `src/game*.cpp`); darunter die Anzeige und die Laufschrift mit den Mitwirkenden, „Press START key“ und dem regenbogenfarbenen Activision-Logo. Die Optionen sind die des Spiels: `rom`, `-os`, `-seed`, `-bridge` (der Betrachter fliegt zuerst vom Anfang des Flusses dorthin, nur mit dem Fluss, bei 9999 einige Sekunden, und zeigt sie so, wie der Flug sie zeigen würde; der Weg zurück bis zum Anfang lässt sich ansehen), `-random`, `-pal`, `-colours`, `-palette`, `-border`, `-filter`; dazu sein eigenes `-sound`: der Demo-Modus mit Ton (siehe M). `-stats` wie beim Spiel. Das Tempo des Betrachters folgt dem des Spiels: bei x1 bleibt jeder Frame gleich lang auf dem Bildschirm.
+Er zeigt den Demo-Modus des Originals, den Flug über den Fluss, der läuft, wenn niemand START drückt: Nach dem Einschalten füllt sich der Bildschirm mit dem Fluss von Spiel 1, der dann 1 Zeile pro Bild scrollt; Schiffe und Hubschrauber erwachen und bewegen sich, Panzer fahren zu den Brücken und feuern, Hubschrauber schießen Raketen (die portierte Spiellogik, `src/game*.cpp`); darunter die Anzeige und die Laufschrift mit den Mitwirkenden, „Press START key“ und dem regenbogenfarbenen Activision-Logo. Die Optionen sind die des Spiels: `rom`, `-os`, `-seed`, `-bridge` (der Betrachter fliegt zuerst vom Anfang des Flusses dorthin, nur mit dem Fluss, bei 9999 einige Sekunden, und zeigt sie so, wie der Flug sie zeigen würde; der Weg zurück bis zum Anfang lässt sich ansehen), `-random`, `-pal`, `-colours`, `-palette`, `-border`, `-filter`, `-render`; dazu sein eigenes `-sound`: der Demo-Modus mit Ton (siehe M). `-stats` wie beim Spiel. Das Tempo des Betrachters folgt dem des Spiels: bei x1 bleibt jeder Frame gleich lang auf dem Bildschirm.
 
 Buchstaben und die Ziffern 1–9 stammen aus der Schrift des Betriebssystems, die nicht im Modul steckt. Die Portierung hat die Schrift von AltirraOS eingebaut: dem freien Ersatz-Betriebssystem, das mit atari800 ausgeliefert wird (Lizenz: Kopieren und Ändern erlaubt, wenn der Copyright-Hinweis erhalten bleibt, siehe `src/os_font.cpp`); auch die Referenz-Traces wurden damit erstellt. `-os Datei` nimmt die Schrift von Ataris eigenem Betriebssystem aus einem OS-ROM-Abbild (10 KB oder 16 KB) oder einer 1-KB-Schriftdatei.
 
@@ -92,6 +96,7 @@ Buchstaben und die Ziffern 1–9 stammen aus der Schrift des Betriebssystems, di
 | V | Farbmodell Altirra / atari800 |
 | O | nur das Spielbild / das ganze Bild mit Rand |
 | L | Skalierung: sharp / nearest / linear |
+| G | Flussbereich: auf der GPU aus Texturen / Pixel für Pixel (wie `-render`) |
 | M | Ton an / aus: Panzergranaten, Hubschrauberraketen und der Motor eines Flugzeugs, wie im Spiel (nicht im Original, dessen Demo-Modus stumm ist); beim Vorwärtsfliegen bei jeder Geschwindigkeit, der Motor folgt ihr wie bei einem Flugzeug, das beschleunigt oder bremst; rückwärts läuft der Ton rückwärts wie ein Band |
 | Esc | Vollbild verlassen |
 | Mausklick | blendet den Mauszeiger aus, bis die Maus bewegt wird (ebenso der Wechsel ins Vollbild) |
@@ -175,7 +180,7 @@ Jeder Aufruf von `World::nextLine()` erzeugt eine neue oberste Bildschirmzeile:
 Die Erzeugung hängt weder vom Spieler noch von `RANDOM` ab. Das wurde am Referenzlauf geprüft: verschiedene POKEY-Seeds und ein Bot-Lauf gegenüber einem Flug ohne Eingabe ergeben in jeder Zeile denselben Zustand.
 
 ## Überprüfung
-Die Prüfungen gegen das Original unten wurden im Branch `main` gemacht, dessen Anzeige den Display-List-Interrupt des Originals ausführt. Dieser Branch spielt wie `dli_removed` (`tools/trace/compare.sh`) bis auf einige Kollisionen, die nur dort gerechnet werden, wo das Spiel sie liest; beide unterscheiden sich vom Original nur in den Kollisionen ([docs/DLI_REMOVAL.de.md](../docs/DLI_REMOVAL.de.md)).
+Die Prüfungen gegen das Original unten wurden in der genauen Portierung gemacht (Tag `dli_exact`, bis Dezember 2026 der Branch `main`), deren Anzeige den Display-List-Interrupt des Originals ausführt. Dieser Branch spielt wie `dli_removed` (`tools/trace/compare.sh`) bis auf einige Kollisionen, die nur dort gerechnet werden, wo das Spiel sie liest; beide unterscheiden sich vom Original nur in den Kollisionen ([docs/DLI_REMOVAL.de.md](../docs/DLI_REMOVAL.de.md)).
 
 - Ab dem Referenzzustand: 119 758 Zeilen des ganzen Flusses (120 000 Bilder), 0 Unterschiede im Zustand und in den Bitmap-Zeilen.
 - Von Grund auf (`startGame(1)`, ohne Emulator): nach den 165 Zeilen, die den Bildschirm füllen, stimmt der Zustand mit dem Original überein, dann 29 757 Zeilen ohne Unterschiede.
@@ -221,7 +226,7 @@ port/build/game_check rom/River_Raid.rom out/ram.bin out/random.log 25 5974 -att
 ```
 
 Wo das Ergebnis des Originals von CPU-Takten abhängt:
-- Der DLI (`display.cpp` im Branch `main`) läuft mit Taktzählung, so wie der Referenz-Emulator eine Rasterzeile einteilt: Player/Missile- und Display-List-Zugriffe am Anfang, die CPU bis Takt 28, dann wird die ganze Zeile gezeichnet (samt Kollisionen), dann die Bildschirmdaten-Zugriffe, WSYNC bei Takt 106. So ist bekannt, ob ein Lesen eines Kollisionsregisters die aktuelle Rasterzeile schon sieht: Eine Kugel, die ein Objekt nur in der Zeile des Lesens berührt, zählt auf einer Brücke (dieser Pfad liest nach Takt 28) und anderswo nicht, wie im Original.
+- Der DLI (`display.cpp` im Tag `dli_exact`) läuft mit Taktzählung, so wie der Referenz-Emulator eine Rasterzeile einteilt: Player/Missile- und Display-List-Zugriffe am Anfang, die CPU bis Takt 28, dann wird die ganze Zeile gezeichnet (samt Kollisionen), dann die Bildschirmdaten-Zugriffe, WSYNC bei Takt 106. So ist bekannt, ob ein Lesen eines Kollisionsregisters die aktuelle Rasterzeile schon sieht: Eine Kugel, die ein Objekt nur in der Zeile des Lesens berührt, zählt auf einer Brücke (dieser Pfad liest nach Takt 28) und anderswo nicht, wie im Original.
 - Der RAM-Schnappschuss wird am Ende des Bilds genommen; normalerweise wartet die Hauptschleife des Originals dann auf das nächste Bild (AE99–AE9E). Gleich nach dem Spielbeginn, während der Fluss mit 2 Zeilen pro Bild neu gefüllt wird, zeichnet sie manchmal noch die zweite Zeile (1 Bild pro Neufüllung). `game_check` meldet solche Bilder getrennt und vergleicht sie nicht; das nächste Bild ist wieder identisch.
 - Nicht nachgebildet: das Spielende. Die Spiellogik der Hauptschleife beginnt in Rasterzeile 160 und teilt sich die CPU mit DLI und VBI (Rasterzeile 248). Im Bild des Spielendes brauchen die Highscore-Prüfung und ihre Prüfbytes (sub $B261, $B298) tausende Takte, sodass `sub_B21A` den Bildzähler vor dem VBI auf $FF setzt, nach ihm oder (Spiel für zwei) erst im nächsten Bild, je nach den Takten von allem davor in diesem Bild. Die Portierung tut es vor dem VBI; dann kann der Bildzähler um eins abweichen, was den folgenden Demo-Modus um ein Bild verschiebt. Um das nachzubilden, bräuchte man die Taktzahl der ganzen Hauptschleife in diesem Bild (einschließlich des Interrupt-Handlers des Betriebssystems).
 
@@ -237,6 +242,8 @@ oracle/rr_oracle rom/River_Raid.rom oracle/scripts/start_only.txt 3000 out -bot 
 port/build/sound_check rom/River_Raid.rom out/vbi.bin out/pokey.log out/random.log
 port/build/sound_render out/pokey.log port.wav
 ```
+
+Die beiden Arten, den Flussbereich zu zeichnen (`-render`), werden Pixel für Pixel verglichen: `river_raid -check_render N[:start@F]` spielt N Frames (mit `start@F` ein Spiel, gestartet bei Frame F und mit gehaltenem Hoch und Feuer geflogen), `river_view -check_render N` zeigt N Frames des Attract-Modus (jeder 97. ein zurückliegender Moment); jeder Frame wird auf beide Arten gezeichnet, abweichende Frames werden ausgegeben, und der Exit-Code ist 1, wenn es welche gibt. 0 Abweichungen in Läufen von 3000–15 000 Frames: NTSC und PAL, beide Farbmodelle, `-bridge 60`, andere Flüsse; die Rust-Programme ebenso.
 
 ## Noch nicht erledigt
 - Das Einschalten selbst (A000–A17C: die ersten 38 Bilder vor dem Demo-Modus) wird als leerer Bildschirm gezeichnet; `Game::powerOn` ist noch nicht genau.
