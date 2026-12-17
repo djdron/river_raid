@@ -125,6 +125,13 @@ public:
 	const Panel &panel() const { return panel_; }
 	const Scroller &scroller() const { return scroller_; }
 	uint8_t logoShown() const { return logoShown_; }
+	// The river's colours the VBI set (COLPF0-2: bank, edge, water), and whether the sprites
+	// are shown this frame: what drawRiver() draws with (for drawing it otherwise, the GPU's
+	// sprites: sdl/sprite_render.h)
+	uint8_t colourBank() const { return colourBank_; }
+	uint8_t colourEdge() const { return colourEdge_; }
+	uint8_t colourWater() const { return colourWater_; }
+	bool spritesShown() const { return spritesShown_; }
 	const Console &console() const { return console_; }
 	uint8_t scrollFrac() const { return scrollFrac_; }
 	bool busy() const { return busy_ > 0; }

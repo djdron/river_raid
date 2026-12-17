@@ -66,6 +66,7 @@
 
 #include "host.h"
 #include "host_main.h"
+#include "sprite_render.h"
 
 namespace {
 
@@ -87,15 +88,26 @@ class Atari {
 public:
 	Atari(const rr::Rom &rom, const uint8_t osFont[rr::kOsFontBytes], bool pal, uint32_t seed)
 		: rom_(rom), game_(rom), pal_(pal), tv_(rr::tvSystem(pal)), random_(seed, tv_), pokey_(kSampleRate, tv_.clock),
-		charsets_(rr::buildCharsets(rom, osFont)) {
+		charsets_(rr::buildCharsets(rom, osFont)), sprites_(rom) {
 		game_.keepLineStates(true);   // for small saved states
 		rr::initialPanel(rom, powerOnPanel_);
 		std::memset(screen_, 0, sizeof screen_);
 		game_.afterDisplay = [this] {
-			std::memset(screen_, 0, size_t(rr::kRiverTop + rr::kRiverRows) * rr::kRowWidth);
-			game_.drawRiver(screen_);
+			if (drawPixels_) {
+				std::memset(screen_, 0, size_t(rr::kRiverTop + rr::kRiverRows) * rr::kRowWidth);
+				game_.drawRiver(screen_);
+			}
+			if (captureSprites_) sprites_.capture(game_, spriteFrame_);
 		};
 	}
+
+	// How the river area is drawn: into the screen buffer (drawRiver), and/or as what the
+	// GPU's sprites draw (spriteFrame(), sdl/sprite_render.h); both for the checks.
+	void setRender(bool pixels, bool sprites) {
+		drawPixels_ = pixels;
+		captureSprites_ = sprites;
+	}
+	const host::SpriteRender::Frame &spriteFrame() const { return spriteFrame_; }
 
 	// One frame (1/60 s, 1/50 s on PAL) of the machine.
 	void frame(const rr::Input &input) {
@@ -121,6 +133,7 @@ public:
 			const rr::Game::Output out = game_.output();
 			if (out.screenOff) {
 				std::memset(screen_, 0, sizeof screen_);   // screen off after a long time unused
+				spriteFrame_.valid = false;
 			} else {
 				rr::drawStatusBar(rom_, charsets_, out.panel.chars, out.fuel, out.scroller, out.logoX, screen_, pal_);
 			}
@@ -154,6 +167,7 @@ public:
 		powerOnScroller_ = saved_->powerOnScroller;
 		powerOnLogo_ = saved_->powerOnLogo;
 		frame_ = saved_->frame;
+		spriteFrame_.valid = false;   // (drawn again by the next frame)
 		return true;
 	}
 
@@ -170,6 +184,9 @@ private:
 	uint8_t powerOnLogo_ = 0;
 	long frame_ = 0;
 	uint8_t screen_[rr::kScreenHeight][rr::kScreenWidth];
+	host::SpriteRender sprites_;   // (its capture() only: the textures are main's)
+	host::SpriteRender::Frame spriteFrame_;
+	bool drawPixels_ = true, captureSprites_ = false;
 	std::vector<int16_t> audio_;
 	struct Saved {
 		std::vector<uint8_t> game;
@@ -302,6 +319,9 @@ int main(int argc, char **argv) {
 	const char *osPath = nullptr;
 	bool showStats = false;            // -stats: renderer, frame rate and timings once a second
 	bool sound = true;                 // -nosound: no sound output (to measure its cost)
+	bool gpu = false;                  // -render sprites: the river area by the GPU's sprites (G switches)
+	long checkRender = 0;              // testing: -check_render N[:start@F]: both ways for N frames, compared
+	std::string checkScript;
 	const char *shotPath = nullptr;   // testing: -shot file.bmp:N[:script] saves frame N and quits
 	long shotFrame = 0;
 	std::string shotScript;
@@ -327,6 +347,13 @@ int main(int argc, char **argv) {
 		else if (!std::strcmp(argv[i], "-bridge") && i + 1 < argc) startBridge = std::atoi(argv[++i]);
 		else if (!std::strcmp(argv[i], "-stats")) showStats = true;
 		else if (!std::strcmp(argv[i], "-nosound")) sound = false;
+		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = !std::strcmp(argv[++i], "sprites");
+		else if (!std::strcmp(argv[i], "-check_render") && i + 1 < argc) {
+			const std::string spec = argv[++i];
+			checkRender = std::atol(spec.c_str());
+			const size_t c = spec.find(':');
+			if (c != std::string::npos) checkScript = spec.substr(c + 1);
+		}
 		else if (!std::strcmp(argv[i], "-shot") && i + 1 < argc) {
 			static std::string path;
 			path = argv[++i];
@@ -407,7 +434,8 @@ int main(int argc, char **argv) {
 	auto showColours = [&]() {
 		const std::string title = std::string("River Raid - ") + (pal ? "PAL machine (50 Hz)" : "NTSC machine (60 Hz)") + ", " +
 			(palColours ? "PAL" : "NTSC") + " colours, " +
-			rr::paletteName(paletteModel) + ", " + host::filterName(filter) + " scaling" + stateNote;
+			rr::paletteName(paletteModel) + ", " + host::filterName(filter) + " scaling" + (gpu ? ", sprites on the GPU" : "") +
+			stateNote;
 		window.setTitle(title);
 	};
 	window.setFilter(filter);
@@ -416,6 +444,25 @@ int main(int argc, char **argv) {
 	std::optional<Atari> atari;   // (made again for the other machine)
 	atari.emplace(rom, osFont, pal, seed);
 	atari->setRiver(riverSeed, startBridge);
+	atari->setRender(!gpu || checkRender, gpu || checkRender);
+	host::SpriteRender spriteRender(rom);   // the GPU's textures (render "sprites")
+	// The picture: the screen buffer into the host's pixels; with the sprites, the river area
+	// put together by the GPU over them (the rest, the panel and the scrolling line, the pixels')
+	auto showPicture = [&]() {
+		uint32_t *pixels = window.pixels();
+		const auto *scr = atari->screen();
+		for (int y = 0; y < kViewHeight; y++)
+			for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[scr[kViewTop + y][kViewLeft + x]];
+		if (!gpu && !checkRender) return;
+		if (!window.beginLayers(palette[0])) {
+			gpu = false;   // no render targets here
+			atari->setRender(true, false);
+			return;
+		}
+		spriteRender.draw(window, atari->spriteFrame(), palette, kViewLeft);
+		window.layerPixels(rr::kRiverTop + rr::kRiverRows, kViewHeight - rr::kRiverTop - rr::kRiverRows);
+		window.endLayers();
+	};
 	double pending = 0;   // original frames still to run
 	host::VsyncPacing vsync;   // whether the display's refreshes pace the loop
 	struct Stats {
@@ -424,6 +471,38 @@ int main(int argc, char **argv) {
 	} stats;
 	stats.since = host::Host::ticksNs();
 	uint64_t last = stats.since;
+
+	if (checkRender) {
+		// testing: N frames (START at frame F with "start@F", then fire and up held), each drawn
+		// both ways: the GPU's sprites against the screen buffer, pixel by pixel
+		long startAt = -1;
+		if (checkScript.rfind("start@", 0) == 0) startAt = std::atol(checkScript.c_str() + 6);
+		std::vector<uint32_t> layers;
+		long differing = 0;
+		for (long f = 1; f <= checkRender; f++) {
+			rr::Input in;
+			if (f >= startAt && f < startAt + 10) in.start = true;
+			if (startAt >= 0 && f > startAt + 200) { in.stick[0] = 0x0E; in.trigger[0] = (f / 8) & 1; }
+			atari->frame(in);
+			atari->audio().clear();
+			showPicture();
+			if (!window.readLayers(layers)) {
+				std::fprintf(stderr, "check_render: no render targets here\n");
+				return 1;
+			}
+			const uint32_t *pixels = window.pixels();
+			for (size_t i = 0; i < layers.size(); i++)
+				if (layers[i] != pixels[i]) {
+					if (differing < 10)
+						std::fprintf(stderr, "frame %ld: first difference at x %d, y %d: sprites %06X, buffer %06X\n", f,
+							int(i % kViewWidth), int(i / kViewWidth), layers[i], pixels[i]);
+					differing++;
+					break;
+				}
+		}
+		std::printf("check_render: %ld frames, %ld differ\n", checkRender, differing);
+		return differing ? 1 : 0;
+	}
 
 	if (shotPath) {
 		// testing: run N frames with a fixed input ("start@F" presses START at frame F,
@@ -469,6 +548,7 @@ int main(int argc, char **argv) {
 		window.setRefreshRate(fullscreenRate());
 		atari.emplace(rom, osFont, pal, seed);
 		atari->setRiver(riverSeed, startBridge);
+		atari->setRender(!gpu, gpu);
 		pending = 0;
 		stateNote.clear();
 		showColours();
@@ -514,6 +594,10 @@ int main(int argc, char **argv) {
 				showColours();
 			} else if (e.key == Key::L) {
 				nextFilter();
+			} else if (e.key == Key::G) {
+				gpu = !gpu;
+				atari->setRender(true, true);   // this frame both, so the picture is there either way
+				showColours();
 			} else if (e.key == Key::O) {
 				border = !border;
 				showBorder();
@@ -572,10 +656,8 @@ int main(int argc, char **argv) {
 		}
 		samples.clear();
 
-		uint32_t *pixels = window.pixels();
-		const auto *scr = atari->screen();
-		for (int y = 0; y < kViewHeight; y++)
-			for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[scr[y][kViewLeft + x]];
+		showPicture();
+		atari->setRender(!gpu, gpu);
 		if (shotPath) {
 			for (int i = 0; i < 3; i++) {             // let a resized window settle
 				for (host::Event settle; window.poll(settle);) {}

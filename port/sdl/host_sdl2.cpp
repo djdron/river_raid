@@ -27,6 +27,7 @@ SDL_Scancode scancode(Key key) {
 	case Key::B: return SDL_SCANCODE_B;
 	case Key::C: return SDL_SCANCODE_C;
 	case Key::F: return SDL_SCANCODE_F;
+	case Key::G: return SDL_SCANCODE_G;
 	case Key::L: return SDL_SCANCODE_L;
 	case Key::M: return SDL_SCANCODE_M;
 	case Key::O: return SDL_SCANCODE_O;
@@ -70,6 +71,7 @@ Key keyFromEvent(SDL_Keycode code) {
 	case SDLK_b: return Key::B;
 	case SDLK_c: return Key::C;
 	case SDLK_f: return Key::F;
+	case SDLK_g: return Key::G;
 	case SDLK_l: return Key::L;
 	case SDLK_m: return Key::M;
 	case SDLK_o: return Key::O;
@@ -113,6 +115,9 @@ struct Host::Impl {
 	int viewX = 0, viewY = 0, viewW = 0, viewH = 0;   // the part shown
 	double pixelAspect = 1;
 	std::vector<uint32_t> pixels;
+	std::vector<SDL_Texture *> layerTextures;   // makeTexture's
+	SDL_Texture *layers = nullptr;              // beginLayers' target, the picture's size
+	bool showLayers = false;                    // endLayers: present() shows the target
 	std::vector<SDL_GameController *> pads;
 	int hiddenX = 0, hiddenY = 0;   // where the mouse pointer was hidden, on the screen
 	bool initialised = false;
@@ -136,7 +141,9 @@ struct Host::Impl {
 		SDL_GetGlobalMouseState(&hiddenX, &hiddenY);
 	}
 	void draw() {
-		SDL_UpdateTexture(texture, nullptr, pixels.data(), width * int(sizeof(uint32_t)));
+		SDL_Texture *source = texture;
+		if (showLayers && layers) source = layers;
+		else SDL_UpdateTexture(texture, nullptr, pixels.data(), width * int(sizeof(uint32_t)));
 		int outW = 0, outH = 0;
 		SDL_GetRendererOutputSize(renderer, &outW, &outH);
 		const double imageW = viewW * pixelAspect;
@@ -147,9 +154,9 @@ struct Host::Impl {
 		dst.x = (float(outW) - dst.w) / 2;
 		dst.y = (float(outH) - dst.h) / 2;
 		const SDL_Rect src{viewX, viewY, viewW, viewH};
-		SDL_Texture *picture = texture;
+		SDL_Texture *picture = source;
 		const SDL_Rect *part = &src;
-		SDL_SetTextureScaleMode(texture, filter == Filter::Linear ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
+		SDL_SetTextureScaleMode(source, filter == Filter::Linear ? SDL_ScaleModeLinear : SDL_ScaleModeNearest);
 		if (filter == Filter::Sharp) {
 			// first scaled by whole numbers, as large as fits, into a texture of its own
 			const int w = viewW * std::max(1, int(dst.w / float(viewW)));
@@ -162,7 +169,7 @@ struct Host::Impl {
 				sharpH = h;
 			}
 			if (sharp && SDL_SetRenderTarget(renderer, sharp) == 0) {
-				SDL_RenderCopyF(renderer, texture, &src, nullptr);
+				SDL_RenderCopyF(renderer, source, &src, nullptr);
 				SDL_SetRenderTarget(renderer, nullptr);
 				picture = sharp;
 				part = nullptr;
@@ -182,6 +189,8 @@ Host::~Host() {
 	if (h.audio) SDL_CloseAudioDevice(h.audio);
 	if (h.sharp) SDL_DestroyTexture(h.sharp);
 	if (h.texture) SDL_DestroyTexture(h.texture);
+	for (SDL_Texture *t : h.layerTextures) SDL_DestroyTexture(t);
+	if (h.layers) SDL_DestroyTexture(h.layers);
 	if (h.renderer) SDL_DestroyRenderer(h.renderer);
 	if (h.window) SDL_DestroyWindow(h.window);
 	if (h.initialised) SDL_Quit();
@@ -424,6 +433,87 @@ uint32_t *Host::pixels() { return impl_->pixels.data(); }
 void Host::present() {
 	impl_->draw();
 	SDL_RenderPresent(impl_->renderer);
+	impl_->showLayers = false;
+}
+
+int Host::makeTexture(int w, int h, bool opaque) {
+	Impl &m = *impl_;
+	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+	if (!t) return -1;
+	SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
+	SDL_SetTextureBlendMode(t, opaque ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
+	m.layerTextures.push_back(t);
+	return int(m.layerTextures.size()) - 1;
+}
+
+void Host::setTexture(int id, int y, int h, const uint32_t *argb) {
+	SDL_Texture *t = impl_->layerTextures[size_t(id)];
+	int w = 0, th = 0;
+	SDL_QueryTexture(t, nullptr, nullptr, &w, &th);
+	const SDL_Rect rect{0, y, w, h};
+	SDL_UpdateTexture(t, &rect, argb, w * int(sizeof(uint32_t)));
+}
+
+bool Host::beginLayers(uint32_t rgb) {
+	Impl &m = *impl_;
+	if (!m.layers) {
+		m.layers = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, m.width, m.height);
+		if (!m.layers) return false;
+		SDL_SetTextureBlendMode(m.layers, SDL_BLENDMODE_NONE);
+	}
+	if (SDL_SetRenderTarget(m.renderer, m.layers) != 0) return false;
+	SDL_RenderSetClipRect(m.renderer, nullptr);
+	SDL_SetRenderDrawColor(m.renderer, uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb), 255);
+	SDL_RenderClear(m.renderer);
+	return true;
+}
+
+void Host::layerClip(int x, int y, int w, int h) {
+	const SDL_Rect r{x, y, w, h};
+	SDL_RenderSetClipRect(impl_->renderer, w > 0 ? &r : nullptr);
+}
+
+void Host::layerTexture(int id, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, uint32_t mod) {
+	SDL_Texture *t = impl_->layerTextures[size_t(id)];
+	SDL_SetTextureColorMod(t, uint8_t(mod >> 16), uint8_t(mod >> 8), uint8_t(mod));
+	const SDL_Rect src{sx, sy, sw, sh}, dst{dx, dy, dw, dh};
+	SDL_RenderCopy(impl_->renderer, t, &src, &dst);
+}
+
+void Host::layerFill(int x, int y, int w, int h, uint32_t rgb) {
+	SDL_SetRenderDrawColor(impl_->renderer, uint8_t(rgb >> 16), uint8_t(rgb >> 8), uint8_t(rgb), 255);
+	const SDL_Rect r{x, y, w, h};
+	SDL_RenderFillRect(impl_->renderer, &r);
+}
+
+void Host::layerPixels(int y, int h) {
+	Impl &m = *impl_;
+	const SDL_Rect rows{0, y, m.width, h};
+	SDL_UpdateTexture(m.texture, &rows, m.pixels.data() + size_t(y) * size_t(m.width), m.width * int(sizeof(uint32_t)));
+	SDL_SetTextureScaleMode(m.texture, SDL_ScaleModeNearest);
+	SDL_Rect clip;
+	SDL_RenderGetClipRect(m.renderer, &clip);
+	const bool clipped = !SDL_RectEmpty(&clip);
+	SDL_RenderSetClipRect(m.renderer, nullptr);
+	SDL_RenderCopy(m.renderer, m.texture, &rows, &rows);
+	if (clipped) SDL_RenderSetClipRect(m.renderer, &clip);
+}
+
+void Host::endLayers() {
+	Impl &m = *impl_;
+	SDL_RenderSetClipRect(m.renderer, nullptr);
+	SDL_SetRenderTarget(m.renderer, nullptr);
+	m.showLayers = true;
+}
+
+bool Host::readLayers(std::vector<uint32_t> &rgb) {
+	Impl &m = *impl_;
+	if (!m.layers || SDL_SetRenderTarget(m.renderer, m.layers) != 0) return false;
+	rgb.resize(size_t(m.width) * size_t(m.height));
+	const bool ok = SDL_RenderReadPixels(m.renderer, nullptr, SDL_PIXELFORMAT_ARGB8888, rgb.data(), m.width * int(sizeof(uint32_t))) == 0;
+	SDL_SetRenderTarget(m.renderer, nullptr);
+	for (uint32_t &p : rgb) p &= 0xFFFFFF;
+	return ok;
 }
 
 bool Host::savePicture(const char *bmpPath) {

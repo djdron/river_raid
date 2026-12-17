@@ -15,13 +15,14 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace host {
 
 enum class Key {
 	None,
 	Up, Down, Left, Right,
-	W, A, S, D, B, C, F, L, M, O, P, V, X, Z,
+	W, A, S, D, B, C, F, G, L, M, O, P, V, X, Z,
 	LeftCtrl, RightCtrl, Alt, Return, Space, Backspace, Escape,   // Alt: either Alt key (keyHeld only)
 	PageUp, PageDown, Home,
 	F1, F2, F3, F4, F7, F8, F11,
@@ -105,6 +106,22 @@ public:
 	uint32_t *pixels();
 	void present();
 	bool savePicture(const char *bmpPath);   // the window's picture as it would be presented
+
+	// The picture put together on the GPU instead (render "sprites", sdl/sprite_render.h): ARGB
+	// textures drawn into a target of the picture's size, which present() and savePicture()
+	// then show as they show pixels(). Coordinates are the picture's pixels.
+	int makeTexture(int w, int h, bool opaque);   // -1 if it cannot be made
+	// Rows y .. y + h - 1 of texture `id` from `argb` (w pixels a row, one row after another).
+	void setTexture(int id, int y, int h, const uint32_t *argb);
+	bool beginLayers(uint32_t rgb);       // the target cleared to rgb; false: no targets here
+	void layerClip(int x, int y, int w, int h);   // w <= 0: none
+	// Part of texture `id` drawn stretched (nearest) into a rectangle, each pixel's colour
+	// multiplied by mod (white textures take mod's colour).
+	void layerTexture(int id, int sx, int sy, int sw, int sh, int dx, int dy, int dw, int dh, uint32_t mod = 0xFFFFFF);
+	void layerFill(int x, int y, int w, int h, uint32_t rgb);
+	void layerPixels(int y, int h);       // rows y .. y + h - 1 of pixels() as they are
+	void endLayers();                     // the next present() shows the target
+	bool readLayers(std::vector<uint32_t> &rgb);   // the target's pixels, 0xRRGGBB (the checks)
 
 	// Sound to play after what is queued; more than 1/5 s queued (after a stall) is dropped.
 	void playSound(const int16_t *samples, size_t count);

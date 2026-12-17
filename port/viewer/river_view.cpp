@@ -73,6 +73,7 @@
 
 #include "host.h"
 #include "host_main.h"
+#include "sprite_render.h"
 
 namespace {
 
@@ -150,7 +151,7 @@ public:
 		keep();
 		liveStale_ = fast;
 		head_.game.attractSound = {sounds_, engine_.first, engine_.second};
-		head_.step(pal_, fast ? nullptr : live_, newLine());
+		head_.step(pal_, fast ? nullptr : live_, newLine(), captureSprites_ ? &capturer_ : nullptr, drawPixels_);
 		play(head_, !fast && sound);
 	}
 
@@ -269,6 +270,7 @@ public:
 			m = &*replay_;
 			live = replayLive_;
 		}
+		shownSprites_ = &m->spriteFrame;
 		std::memset(screen, 0, size_t(rr::kScreenHeight) * rr::kScreenWidth);
 		std::memcpy(screen[rr::kRiverTop], live[rr::kRiverTop], size_t(rr::kRiverRows) * rr::kRowWidth);
 		uint8_t panel[rr::kPanelBytes];
@@ -283,6 +285,19 @@ public:
 	void jumpTo(long back) {
 		const long target = lines() - 1 - back;
 		if (back > 0 && target >= 0) replayTo(target, 0);
+	}
+
+	// How the river area is drawn: into the screen buffer (drawRiver), and/or as what the GPU's
+	// sprites draw (shownSprites(), after draw(); sdl/sprite_render.h); both for the checks.
+	void setRender(bool pixels, bool sprites) {
+		drawPixels_ = pixels;
+		captureSprites_ = sprites;
+	}
+	const host::SpriteRender::Frame &shownSprites() const { return *shownSprites_; }
+	// The moment shown drawn again (after switching how): the present run again by the replay.
+	void redraw() {
+		liveStale_ = true;
+		replay_.reset();
 	}
 
 	void setRiver(uint32_t seed, int bridge) {
@@ -319,12 +334,14 @@ private:
 			return *this;
 		}
 		bool exact() const { return frame >= exactFrom; }
+		host::SpriteRender::Frame spriteFrame;   // the river area for the GPU's sprites (render "sprites")
 
 		// One frame of the original. Timing after power-on as in the original: the scrolling
 		// line starts moving at frame 11, the game (and its river) at frame 38 (9 and 25 on PAL,
 		// Game::attractStartFrame). live: if not null, the
 		// river area is drawn there. newLine: called with the generator state after each new line.
-		void step(bool pal, uint8_t (*live)[rr::kRowWidth], const std::function<void(const rr::RiverState &)> &newLine) {
+		void step(bool pal, uint8_t (*live)[rr::kRowWidth], const std::function<void(const rr::RiverState &)> &newLine,
+			const host::SpriteRender *sprites = nullptr, bool pixels = true) {
 			frame++;
 			game.afterLine = [this, &newLine]() {
 				lines++;
@@ -336,7 +353,8 @@ private:
 			} else if (running) {
 				game.prepare();
 				game.collide();
-				if (live) game.drawRiver(live);
+				if (live && pixels) game.drawRiver(live);
+				if (live && sprites) sprites->capture(game, spriteFrame);   // what the GPU's sprites draw
 				// The original turns the screen off and stops after 128 x 2048 frames (about 73 minutes)
 				// without input (A1F5, $78): the viewer keeps flying, as if a key had just been touched.
 				game.stayAwake();
@@ -466,7 +484,8 @@ private:
 			if (target - (replay_->lines - 1) > kSettleFrames + cover) {
 				replay_->skip(pal_, nullptr);
 			} else {   // draw only the frames that may reach the line
-				replay_->step(pal_, replay_->lines >= target ? replayLive_ : nullptr, nullptr);
+				replay_->step(pal_, replay_->lines >= target ? replayLive_ : nullptr, nullptr, captureSprites_ ? &capturer_ : nullptr,
+					drawPixels_);
 				if (replay_->frame % kSnapshotFrames == 0 && replay_->exact() && !snapshots_.count(replay_->frame)) keepReplay();
 			}
 			if (replay_->lines == before && replay_->frame > head_.frame + 4096) break;   // the river stopped
@@ -474,6 +493,9 @@ private:
 	}
 
 	const rr::Rom &rom_;
+	host::SpriteRender capturer_{rom_};   // (its capture() only: the textures are main's)
+	bool drawPixels_ = true, captureSprites_ = false;
+	const host::SpriteRender::Frame *shownSprites_ = nullptr;
 	bool pal_;
 	uint32_t seed_;
 	uint32_t riverSeed_ = 0;   // -seed, -bridge
@@ -546,6 +568,8 @@ int main(int argc, char **argv) {
 	host::Filter filter = host::Filter::Sharp;   // -filter (L switches)
 	bool showStats = false;    // -stats: the display's rate, frames and pictures a second, to stderr
 	bool sound = false;        // -sound: the attract mode with sound (M switches)
+	bool gpu = false;          // -render sprites: the river area by the GPU's sprites (G switches)
+	long checkRender = 0;      // testing: -check_render N: N frames drawn both ways, compared
 	bool border = false;       // -border: the whole frame with its black border (O switches)
 	bool palColours = true;    // colours of a PAL machine (C switches to NTSC)
 	rr::PaletteModel paletteModel = rr::PaletteModel::Altirra;   // V switches
@@ -559,6 +583,8 @@ int main(int argc, char **argv) {
 		if (!std::strcmp(argv[i], "-pal")) pal = palColours = true;
 		else if (!std::strcmp(argv[i], "-border")) border = true;
 		else if (!std::strcmp(argv[i], "-sound")) sound = true;
+		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = !std::strcmp(argv[++i], "sprites");
+		else if (!std::strcmp(argv[i], "-check_render") && i + 1 < argc) checkRender = std::atol(argv[++i]);
 		else if (!std::strcmp(argv[i], "-stats")) showStats = true;
 		else if (!std::strcmp(argv[i], "-filter") && i + 1 < argc) {
 			const char *name = argv[++i];
@@ -625,15 +651,61 @@ int main(int argc, char **argv) {
 	std::string colours;
 	auto showColours = [&]() {
 		colours = std::string(palColours ? "PAL" : "NTSC") + " colours, " + rr::paletteName(paletteModel) + ", " +
-			host::filterName(filter) + " scaling";
+			host::filterName(filter) + " scaling" + (gpu ? ", sprites on the GPU" : "");
 	};
 	window.setFilter(filter);
 	showColours();
 
 	Attract attract(rom, osFont, pal, seed);
 	attract.setSounds(sound);
+	attract.setRender(!gpu || checkRender, gpu || checkRender);
 	attract.setRiver(riverSeed, startBridge);
 	static uint8_t screen[rr::kScreenHeight][rr::kScreenWidth];
+	host::SpriteRender spriteRender(rom);   // the GPU's textures (render "sprites")
+	// The picture: the screen buffer into the host's pixels; with the sprites, the river area
+	// put together by the GPU over them (the rest, the panel and the scrolling line, the pixels')
+	auto showPicture = [&]() {
+		uint32_t *pixels = window.pixels();
+		for (int y = 0; y < kViewHeight; y++)
+			for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[screen[kViewTop + y][kViewLeft + x]];
+		if (!gpu && !checkRender) return;
+		if (!window.beginLayers(palette[0])) {
+			gpu = false;   // no render targets here
+			attract.setRender(true, false);
+			return;
+		}
+		spriteRender.draw(window, attract.shownSprites(), palette, kViewLeft);
+		window.layerPixels(rr::kRiverTop + rr::kRiverRows, kViewHeight - rr::kRiverTop - rr::kRiverRows);
+		window.endLayers();
+	};
+	if (checkRender) {
+		// testing: N frames of the present (every 97th a moment looked back at), each drawn both
+		// ways: the GPU's sprites against the screen buffer, pixel by pixel
+		std::vector<uint32_t> layers;
+		long differing = 0;
+		for (long f = 1; f <= checkRender; f++) {
+			attract.frame();
+			attract.audio().clear();
+			// every 97th frame a moment looked back at (run again by the replay), else the present
+			attract.draw(f % 97 == 0 ? std::min(f / 3, attract.lines() - 1) : 0, screen);
+			showPicture();
+			if (!window.readLayers(layers)) {
+				std::fprintf(stderr, "check_render: no render targets here\n");
+				return 1;
+			}
+			const uint32_t *pixels = window.pixels();
+			for (size_t i = 0; i < layers.size(); i++)
+				if (layers[i] != pixels[i]) {
+					if (differing < 10)
+						std::fprintf(stderr, "frame %ld: first difference at x %d, y %d: sprites %06X, buffer %06X\n", f,
+							int(i % kViewWidth), int(i / kViewWidth), layers[i], pixels[i]);
+					differing++;
+					break;
+				}
+		}
+		std::printf("check_render: %ld frames, %ld differ\n", checkRender, differing);
+		return differing ? 1 : 0;
+	}
 	// Speed in original frames per real frame; negative = backwards.
 	static const double kSpeeds[] = {-16, -8, -4, -2, -1, -0.5, -0.25, 0, 0.25, 0.5, 1, 2, 4, 8, 16};
 	const int kSpeedCount = int(sizeof kSpeeds / sizeof kSpeeds[0]);
@@ -662,6 +734,12 @@ int main(int argc, char **argv) {
 				switch (e.key) {
 				case Key::Space: paused = !paused; break;
 				case Key::L: filter = host::Filter((int(filter) + 1) % 3); window.setFilter(filter); showColours(); break;
+				case Key::G:
+					gpu = !gpu;
+					attract.setRender(!gpu, gpu);
+					attract.redraw();   // the moment shown drawn again the new way
+					showColours();
+					break;
 				case Key::O: border = !border; showBorder(); break;
 				case Key::M: attract.setSounds(!attract.sounds()); break;
 				case Key::C: palColours = !palColours; makePalette(); showColours(); break;
@@ -764,9 +842,7 @@ int main(int argc, char **argv) {
 
 		attract.draw(back, screen, !paused && !shotPath && kSpeeds[speedIndex] == 1);
 		if (!paused && !shotPath && kSpeeds[speedIndex] < 0 && back < attract.lines() - 1) attract.playFor(dt);
-		uint32_t *pixels = window.pixels();
-		for (int y = 0; y < kViewHeight; y++)
-			for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[screen[kViewTop + y][kViewLeft + x]];
+		showPicture();
 
 		if (shotPath && std::strstr(shotPath, ".raw")) {   // screen buffer: 240 rows of 384 colour codes
 			if (FILE *f = std::fopen(shotPath, "wb")) {
