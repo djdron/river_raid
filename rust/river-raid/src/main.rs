@@ -4,7 +4,7 @@
 //! River Raid on the desktop: window, picture, sound, keyboard and gamepads through SDL3 (the
 //! Rust port of port/game/river_raid.cpp and port/sdl/host_sdl3.cpp).
 //!
-//! usage: river_raid [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-fullscreen] [-nosound] [-seed N] [-bridge N] [-random N]
+//! usage: river_raid [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-nosound] [-seed N] [-bridge N] [-random N]
 //!   rom: the cartridge image; by default rom/River_Raid.rom is looked for next to the program,
 //!   in the current folder and up to three folders above it. The options are those of the C++
 //!   game (port/game/river_raid.cpp), as are the controls:
@@ -442,6 +442,14 @@ fn main() {
 				let mut parts = spec.splitn(2, ':');
 				check_render = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0);
 				check_start = parts.next().and_then(|s| s.strip_prefix("start@")).and_then(|n| n.parse().ok()).unwrap_or(-1);
+			}
+			"-renderer" => {
+				// SDL's render driver (direct3d11, direct3d12, vulkan, opengl, metal, gpu...): on a
+				// machine with two GPUs direct3d12 and gpu take the high-performance one
+				i += 1;
+				if let Some(name) = args.get(i) {
+					sdl3::hint::set("SDL_RENDER_DRIVER", name);
+				}
 			}
 			"-filter" => {
 				i += 1;

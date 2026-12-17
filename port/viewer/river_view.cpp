@@ -1,7 +1,7 @@
 // River viewer (window, sound and input through SDL: sdl/host.h): the game's attract mode, the flight over the river that the original
 // shows when nobody presses START.
 //
-// usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
+// usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
 //   rom: path to the cartridge image; by default rom/River_Raid.rom is looked for in the
 //   current folder and up to three folders above it.
 //   -os file: an Atari OS ROM (10 KB or 16 KB) or its 1 KB font, for Atari's own letters;
@@ -16,6 +16,9 @@
 //   -border: show the whole frame with its black border, not just the game's picture
 //   -filter: how the picture is scaled to the window: sharp (default: whole-number scale, then
 //   smoothly to fit), nearest (blocky, pixels of slightly uneven size) or linear (blurred)
+//   -renderer NAME: SDL's render driver (direct3d11, direct3d12, vulkan, opengl, metal, gpu,
+//   software...; -stats shows the one in use). On a machine with two GPUs direct3d12 and gpu
+//   take the high-performance one, direct3d11 (Windows' default) the first Windows lists.
 //   -sound: the attract mode with sound (M switches): see the key M
 //   -stats: once a second the display's rate, how the loop is paced, the frames run and the
 //   pictures shown a second, the time present() takes (to stderr)
@@ -546,7 +549,7 @@ std::string findRom(int argc, char **argv) {
 			if (!std::strcmp(argv[i], "-os") || !std::strcmp(argv[i], "-shot") || !std::strcmp(argv[i], "-seed") ||
 				!std::strcmp(argv[i], "-bridge") || !std::strcmp(argv[i], "-random") ||
 				!std::strcmp(argv[i], "-colours") || !std::strcmp(argv[i], "-palette") ||
-				!std::strcmp(argv[i], "-filter"))
+				!std::strcmp(argv[i], "-filter") || !std::strcmp(argv[i], "-renderer"))
 				i++;
 			continue;
 		}
@@ -587,6 +590,7 @@ int main(int argc, char **argv) {
 		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = std::strcmp(argv[++i], "buffer") != 0;
 		else if (!std::strcmp(argv[i], "-check_render") && i + 1 < argc) checkRender = std::atol(argv[++i]);
 		else if (!std::strcmp(argv[i], "-stats")) showStats = true;
+		else if (!std::strcmp(argv[i], "-renderer") && i + 1 < argc) host::Host::preferRenderer(argv[++i]);
 		else if (!std::strcmp(argv[i], "-filter") && i + 1 < argc) {
 			const char *name = argv[++i];
 			filter = !std::strcmp(name, "nearest") ? host::Filter::Nearest

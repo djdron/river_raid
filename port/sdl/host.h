@@ -72,6 +72,10 @@ public:
 	// The window: a picture of width x height pixels, each pixelAspect as wide as it is high,
 	// first at scale times its size, or smaller if that would not fit on the screen. sampleRate: mono 16-bit sound, 0 for none. false on
 	// failure (see error()).
+	// The SDL render driver to use (direct3d11, direct3d12, vulkan, opengl, metal, gpu,
+	// software...), before open(): SDL's own choice otherwise. On a machine with two GPUs,
+	// direct3d12 and gpu ask Windows for the high-performance one; direct3d11 takes the first.
+	static void preferRenderer(const char *name);
 	bool open(const char *title, int width, int height, double pixelAspect, int scale, int sampleRate);
 	const std::string &error() const;
 	std::string info() const;             // renderer, vsync, window size

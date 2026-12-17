@@ -4,7 +4,7 @@
 //! when nobody presses START (the Rust port of port/viewer/river_view.cpp; how it works, its
 //! options and its keys are described there).
 //!
-//! usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-fullscreen] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
+//! usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
 //!
 //! Keys: Space pause; Up / Down faster / slower, through a stop to flying backwards; mouse wheel
 //! or PgUp / PgDn along the river by hand; Backspace back to the newest line; B / Shift+B next /
@@ -703,6 +703,14 @@ fn main() {
 			"-sound" => sound = true,
 			"-stats" => stats = true,
 			"-fullscreen" => fullscreen = true,
+			"-renderer" => {
+				// SDL's render driver (direct3d11, direct3d12, vulkan, opengl, metal, gpu...): on a
+				// machine with two GPUs direct3d12 and gpu take the high-performance one
+				i += 1;
+				if let Some(name) = args.get(i) {
+					sdl3::hint::set("SDL_RENDER_DRIVER", name);
+				}
+			}
 			"-filter" => {
 				i += 1;
 				filter = match next.map(|s| s.as_str()) {

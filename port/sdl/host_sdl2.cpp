@@ -185,6 +185,8 @@ struct Host::Impl {
 
 Host::Host() : impl_(std::make_unique<Impl>()) {}
 
+void Host::preferRenderer(const char *name) { SDL_SetHint(SDL_HINT_RENDER_DRIVER, name); }
+
 static int SDLCALL liveResizeWatch(void *data, SDL_Event *e);
 
 Host::~Host() {
