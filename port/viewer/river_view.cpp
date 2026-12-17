@@ -1,7 +1,7 @@
 // River viewer (window, sound and input through SDL: sdl/host.h): the game's attract mode, the flight over the river that the original
 // shows when nobody presses START.
 //
-// usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-sound] [-seed N] [-bridge N] [-random N]
+// usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
 //   rom: path to the cartridge image; by default rom/River_Raid.rom is looked for in the
 //   current folder and up to three folders above it.
 //   -os file: an Atari OS ROM (10 KB or 16 KB) or its 1 KB font, for Atari's own letters;
@@ -17,6 +17,8 @@
 //   -filter: how the picture is scaled to the window: sharp (default: whole-number scale, then
 //   smoothly to fit), nearest (blocky, pixels of slightly uneven size) or linear (blurred)
 //   -sound: the attract mode with sound (M switches): see the key M
+//   -stats: once a second the display's rate, how the loop is paced, the frames run and the
+//   pictures shown a second, the time present() takes (to stderr)
 //
 // What it shows, as the original's attract mode does (game 1): the game running without a
 // plane (game.h): the river scrolls down 1 line per frame (60 frames a second), ships and
@@ -542,6 +544,7 @@ void fail(const std::string &msg) { host::Host::showError("River Raid viewer", m
 int main(int argc, char **argv) {
 	bool pal = false;
 	host::Filter filter = host::Filter::Sharp;   // -filter (L switches)
+	bool showStats = false;    // -stats: the display's rate, frames and pictures a second, to stderr
 	bool sound = false;        // -sound: the attract mode with sound (M switches)
 	bool border = false;       // -border: the whole frame with its black border (O switches)
 	bool palColours = true;    // colours of a PAL machine (C switches to NTSC)
@@ -556,6 +559,7 @@ int main(int argc, char **argv) {
 		if (!std::strcmp(argv[i], "-pal")) pal = palColours = true;
 		else if (!std::strcmp(argv[i], "-border")) border = true;
 		else if (!std::strcmp(argv[i], "-sound")) sound = true;
+		else if (!std::strcmp(argv[i], "-stats")) showStats = true;
 		else if (!std::strcmp(argv[i], "-filter") && i + 1 < argc) {
 			const char *name = argv[++i];
 			filter = !std::strcmp(name, "nearest") ? host::Filter::Nearest
@@ -641,6 +645,9 @@ int main(int argc, char **argv) {
 	std::string title;
 	uint64_t lastPass = last;
 	bool presentWaited = false;   // the last present() waited for the display's refresh
+	// -stats: once a second the frames run and the pictures shown, the time present() takes
+	long statFrames = 0, statPictures = 0;
+	uint64_t statPresent = 0, statSince = last;
 
 	if (shotPath)
 		for (long f = 0; f < shotFrame; f++) attract.frame();
@@ -711,14 +718,15 @@ int main(int argc, char **argv) {
 		// number of refreshes, and the refreshes pace the loop when present() waits for them.
 		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
 		const bool vsyncPaced = pace.refreshesPerFrame && presentWaited;
-		if (!vsyncPaced && !shotPath) {
-			// no wait in present() (a window on some systems, no vsync): about one pass per frame
+		const double speed = paused || shotPath ? 0 : kSpeeds[speedIndex];
+		if (!vsyncPaced && !shotPath && speed == 0) {
+			// paused or stopped, and no wait in present(): about one pass per frame
 			const uint64_t frameNs = uint64_t(1e9 / pace.rate);
 			const uint64_t spent = host::Host::ticksNs() - lastPass;
 			if (spent < frameNs) host::Host::delayNs(frameNs - spent);
 		}
 		lastPass = host::Host::ticksNs();
-		if (!paused && !shotPath) {
+		if (speed != 0) {
 			pending += kSpeeds[speedIndex] * dt * pace.rate;
 			if (vsyncPaced && kSpeeds[speedIndex] != 0) {
 				// one pass a refresh: small timing jitter rounded to whole refreshes' worth of frames
@@ -735,7 +743,15 @@ int main(int argc, char **argv) {
 			const bool normalSpeed = kSpeeds[speedIndex] == 1;
 			attract.setEngine(std::fabs(kSpeeds[speedIndex]));
 			if (kSpeeds[speedIndex] > 0 && !normalSpeed) attract.playFor(dt);
-			for (; pending >= 1; pending--) {
+			if (!vsyncPaced && std::fabs(pending) < 1) {
+				// No frame due yet and no wait in present() (a window on some systems, no vsync):
+				// wait for it instead of drawing the same picture again, as the game does, so each
+				// frame is drawn once, when it is due
+				if (kSpeeds[speedIndex] < 0 && back < attract.lines() - 1) attract.playFor(dt);
+				host::Host::delayNs(uint64_t((1 - std::fabs(pending)) / (std::fabs(speed) * pace.rate) * 1e9));
+				continue;
+			}
+			for (; pending >= 1; pending--, statFrames++) {
 				if (back > 0) back--;   // replay lines already generated
 				else attract.frame(false, normalSpeed);
 			}
@@ -772,7 +788,19 @@ int main(int argc, char **argv) {
 		const uint64_t t1 = host::Host::ticksNs();
 		window.present();
 		const double refresh = window.refreshRate();
-		presentWaited = refresh > 0 && double(host::Host::ticksNs() - t1) > 0.25e9 / refresh;
+		const uint64_t presentNs = host::Host::ticksNs() - t1;
+		presentWaited = refresh > 0 && double(presentNs) > 0.25e9 / refresh;
+		statPictures++;
+		statPresent += presentNs;
+		if (showStats && now - statSince >= 1000000000) {
+			const double sec = double(now - statSince) / 1e9;
+			std::fprintf(stderr, "display %.2f Hz, %s; %.1f frames/s, %.1f pictures/s, present %.2f ms per picture\n", refresh,
+				vsyncPaced ? "paced by the refreshes" : "paced by the clock", statFrames / sec, statPictures / sec,
+				statPresent / 1e6 / std::max(statPictures, 1L));
+			statFrames = statPictures = 0;
+			statPresent = 0;
+			statSince = now;
+		}
 
 		char buf[256];
 		const long shown = attract.lines() - 1 - back;

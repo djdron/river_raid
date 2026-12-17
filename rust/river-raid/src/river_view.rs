@@ -4,7 +4,7 @@
 //! when nobody presses START (the Rust port of port/viewer/river_view.cpp; how it works, its
 //! options and its keys are described there).
 //!
-//! usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-fullscreen] [-sound] [-seed N] [-bridge N] [-random N]
+//! usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-fullscreen] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
 //!
 //! Keys: Space pause; Up / Down faster / slower, through a stop to flying backwards; mouse wheel
 //! or PgUp / PgDn along the river by hand; Backspace back to the newest line; B / Shift+B next /
@@ -624,6 +624,7 @@ fn main() {
 	let mut pal = false;
 	let mut filter = Filter::Sharp;
 	let mut sound = false;
+	let mut stats = false; // -stats: the display's rate, frames and pictures a second, to the console
 	let mut border = false;
 	let mut pal_colours = true;
 	let mut fullscreen = false;
@@ -653,6 +654,7 @@ fn main() {
 			}
 			"-border" => border = true,
 			"-sound" => sound = true,
+			"-stats" => stats = true,
 			"-fullscreen" => fullscreen = true,
 			"-filter" => {
 				i += 1;
@@ -703,6 +705,9 @@ fn main() {
 		i += 1;
 	}
 
+	if stats {
+		attach_console();
+	}
 	let rom_path = find_rom(&args);
 	let rom = Rom::load(&rom_path).unwrap_or_else(|| {
 		fail(TITLE, &format!("Cannot read the ROM: {rom_path}\nPass the path to the River Raid cartridge image as the first argument."))
@@ -757,6 +762,8 @@ fn main() {
 	let mut title = String::new();
 	let mut last_pass = last;
 	let mut present_waited = false; // the last present() waited for the display's refresh
+								 // -stats: once a second the frames run and the pictures shown, the time present() takes
+	let (mut stat_frames, mut stat_pictures, mut stat_present, mut stat_since) = (0u64, 0u64, Duration::ZERO, last);
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail(TITLE, &e.to_string()));
 
 	if shot_path.is_some() {
@@ -874,8 +881,9 @@ fn main() {
 		// number of refreshes, and the refreshes pace the loop when present() waits for them.
 		let pace = pace_for(refresh_rate(canvas.window()), tv.frame_rate());
 		let vsync_paced = pace.refreshes_per_frame > 0 && present_waited;
-		if !vsync_paced && shot_path.is_none() {
-			// no wait in present() (a window on some systems, no vsync): about one pass per frame
+		let moving = if paused || shot_path.is_some() { 0.0 } else { v };
+		if !vsync_paced && shot_path.is_none() && moving == 0.0 {
+			// paused or stopped, and no wait in present(): about one pass per frame
 			let frame = Duration::from_secs_f64(1.0 / pace.rate);
 			let spent = last_pass.elapsed();
 			if spent < frame {
@@ -883,7 +891,7 @@ fn main() {
 			}
 		}
 		last_pass = Instant::now();
-		if !paused && shot_path.is_none() {
+		if moving != 0.0 {
 			pending += v * dt * pace.rate;
 			if vsync_paced && v != 0.0 {
 				// one pass a refresh: small timing jitter rounded to whole refreshes' worth of frames
@@ -901,7 +909,18 @@ fn main() {
 			if v > 0.0 && !normal {
 				attract.play_for(dt);
 			}
+			if !vsync_paced && pending.abs() < 1.0 {
+				// No frame due yet and no wait in present() (a window on some systems, no vsync): wait
+				// for it instead of drawing the same picture again, as the game does, so each frame is
+				// drawn once, when it is due
+				if v < 0.0 && back < attract.lines() - 1 {
+					attract.play_for(dt);
+				}
+				std::thread::sleep(Duration::from_secs_f64((1.0 - pending.abs()) / (v.abs() * pace.rate)));
+				continue;
+			}
 			while pending >= 1.0 {
+				stat_frames += 1;
 				if back > 0 {
 					back -= 1; // replay lines already generated
 				} else {
@@ -953,7 +972,21 @@ fn main() {
 		let t = Instant::now();
 		canvas.present();
 		let refresh = refresh_rate(canvas.window());
-		present_waited = refresh > 0.0 && t.elapsed().as_secs_f64() > 0.25 / refresh;
+		let present = t.elapsed();
+		present_waited = refresh > 0.0 && present.as_secs_f64() > 0.25 / refresh;
+		stat_pictures += 1;
+		stat_present += present;
+		if stats && now - stat_since >= Duration::from_secs(1) {
+			let sec = (now - stat_since).as_secs_f64();
+			eprintln!(
+				"display {refresh:.2} Hz, {}; {:.1} frames/s, {:.1} pictures/s, present {:.2} ms per picture",
+				if vsync_paced { "paced by the refreshes" } else { "paced by the clock" },
+				stat_frames as f64 / sec,
+				stat_pictures as f64 / sec,
+				stat_present.as_secs_f64() * 1000.0 / stat_pictures.max(1) as f64
+			);
+			(stat_frames, stat_pictures, stat_present, stat_since) = (0, 0, Duration::ZERO, now);
+		}
 
 		// the newest bridge at the top of the screen or below it: the one on screen, or the one
 		// last passed
