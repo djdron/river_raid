@@ -644,7 +644,7 @@ int main(int argc, char **argv) {
 	uint64_t last = host::Host::ticksNs();
 	std::string title;
 	uint64_t lastPass = last;
-	bool presentWaited = false;   // the last present() waited for the display's refresh
+	host::VsyncPacing vsync;   // whether the display's refreshes pace the loop
 	// -stats: once a second the frames run and the pictures shown, the time present() takes
 	long statFrames = 0, statPictures = 0;
 	uint64_t statPresent = 0, statSince = last;
@@ -715,9 +715,9 @@ int main(int argc, char **argv) {
 		last = now;
 		// The pace of the game's own (host::paceFor): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
-		// number of refreshes, and the refreshes pace the loop when present() waits for them.
+		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
 		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
-		const bool vsyncPaced = pace.refreshesPerFrame && presentWaited;
+		const bool vsyncPaced = vsync.paced(pace, now);
 		const double speed = paused || shotPath ? 0 : kSpeeds[speedIndex];
 		if (!vsyncPaced && !shotPath && speed == 0) {
 			// paused or stopped, and no wait in present(): about one pass per frame
@@ -788,13 +788,13 @@ int main(int argc, char **argv) {
 		const uint64_t t1 = host::Host::ticksNs();
 		window.present();
 		const double refresh = window.refreshRate();
-		const uint64_t presentNs = host::Host::ticksNs() - t1;
-		presentWaited = refresh > 0 && double(presentNs) > 0.25e9 / refresh;
+		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
+		vsync.drawn(presentNs, refresh, host::Host::ticksNs());
 		statPictures++;
 		statPresent += presentNs;
 		if (showStats && now - statSince >= 1000000000) {
 			const double sec = double(now - statSince) / 1e9;
-			std::fprintf(stderr, "display %.2f Hz, %s; %.1f frames/s, %.1f pictures/s, present %.2f ms per picture\n", refresh,
+			std::fprintf(stderr, "display %.2f Hz, %s; %.1f frames/s, %.1f pictures/s, drawing (incl. vsync wait) %.2f ms per picture\n", refresh,
 				vsyncPaced ? "paced by the refreshes" : "paced by the clock", statFrames / sec, statPictures / sec,
 				statPresent / 1e6 / std::max(statPictures, 1L));
 			statFrames = statPictures = 0;

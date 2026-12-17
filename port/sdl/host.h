@@ -142,5 +142,34 @@ inline Pace paceFor(double refreshRate, double frameRate) {
 	return p;
 }
 
+// Whether the display's refreshes pace the loop. Where the rate is locked to the display
+// (Pace::refreshesPerFrame), the loop tries vsync: it does not wait by the clock, so drawing a
+// picture waits for a refresh wherever the system makes it wait: in present() (Direct3D, full
+// screen) or when the next buffer to draw into is taken (Metal, whose present() returns at once).
+// drawn() is told how long drawing and presenting a picture took: if 8 pictures in a row took
+// less than a quarter of a refresh, nothing waits, and the loop is paced by the clock again,
+// trying vsync anew every 2 seconds (after going full screen, say).
+class VsyncPacing {
+public:
+	bool paced(const Pace &pace, uint64_t nowNs) {
+		if (!works_ && nowNs >= retryAtNs_) {
+			works_ = true;
+			quick_ = 0;
+		}
+		return pace.refreshesPerFrame && works_;
+	}
+	void drawn(uint64_t drawNs, double refreshRate, uint64_t nowNs) {
+		if (refreshRate > 0 && double(drawNs) > 0.25e9 / refreshRate) quick_ = 0;
+		else if (works_ && ++quick_ >= 8) {
+			works_ = false;
+			retryAtNs_ = nowNs + 2000000000ull;
+		}
+	}
+private:
+	bool works_ = true;
+	int quick_ = 0;
+	uint64_t retryAtNs_ = 0;
+};
+
 
 }  // namespace host

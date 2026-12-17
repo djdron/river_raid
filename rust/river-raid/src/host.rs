@@ -171,6 +171,46 @@ pub fn pace_for(refresh_rate: f64, frame_rate: f64) -> Pace {
 	p
 }
 
+/// Whether the display's refreshes pace the loop (port/sdl/host.h's VsyncPacing). Where the rate
+/// is locked to the display (Pace::refreshes_per_frame), the loop tries vsync: it does not wait
+/// by the clock, so drawing a picture waits for a refresh wherever the system makes it wait: in
+/// present() (Direct3D, full screen) or when the next buffer to draw into is taken (Metal, whose
+/// present() returns at once). drawn() is told how long drawing and presenting a picture took:
+/// if 8 pictures in a row took less than a quarter of a refresh, nothing waits, and the loop is
+/// paced by the clock again, trying vsync anew every 2 seconds (after going full screen, say).
+pub struct VsyncPacing {
+	works: bool,
+	quick: u32,
+	retry_at: std::time::Instant,
+}
+
+impl Default for VsyncPacing {
+	fn default() -> Self {
+		VsyncPacing { works: true, quick: 0, retry_at: std::time::Instant::now() }
+	}
+}
+
+impl VsyncPacing {
+	pub fn paced(&mut self, pace: &Pace) -> bool {
+		if !self.works && std::time::Instant::now() >= self.retry_at {
+			self.works = true;
+			self.quick = 0;
+		}
+		pace.refreshes_per_frame > 0 && self.works
+	}
+	pub fn drawn(&mut self, took: std::time::Duration, refresh_rate: f64) {
+		if refresh_rate > 0.0 && took.as_secs_f64() > 0.25 / refresh_rate {
+			self.quick = 0;
+		} else if self.works {
+			self.quick += 1;
+			if self.quick >= 8 {
+				self.works = false;
+				self.retry_at = std::time::Instant::now() + std::time::Duration::from_secs(2);
+			}
+		}
+	}
+}
+
 /// The rate of the display the window is on, now (the full screen mode's in full screen).
 pub fn refresh_rate(window: &sdl3::video::Window) -> f64 {
 	// (the crate has the desktop's mode and the window's full screen mode, not the current one)

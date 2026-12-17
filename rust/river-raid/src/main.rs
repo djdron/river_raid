@@ -551,7 +551,7 @@ fn main() {
 			if pace.refreshes_per_frame > 0 { " (locked to the display)" } else { "" }
 		);
 	}
-	let mut present_waited = false;
+	let mut vsync = VsyncPacing::default(); // whether the display's refreshes pace the loop
 	let mut stats = Stats::default();
 	let mut stats_since = Instant::now();
 	if let Some(path) = &shot_path {
@@ -691,7 +691,7 @@ fn main() {
 		let display = refresh_rate(canvas.window());
 		let pace = pace_for(display, tv.frame_rate());
 		pending += dt * pace.rate;
-		let vsync_paced = pace.refreshes_per_frame > 0 && present_waited;
+		let vsync_paced = vsync.paced(&pace);
 		if vsync_paced {
 			// the last picture waited for the refresh: the refreshes pace the loop, a pass each;
 			// small timing jitter is rounded to whole refreshes
@@ -733,19 +733,21 @@ fn main() {
 		}
 		atari.audio.clear();
 
+		// drawing and presenting, with the wait for a refresh wherever the system has it
+		let t1 = Instant::now();
 		show(&atari, &palette, &mut pixels, &mut texture);
 		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
-		let t1 = Instant::now();
 		canvas.present();
 		let present = t1.elapsed();
-		present_waited = display > 0.0 && present.as_secs_f64() > 0.25 / display;
+		vsync.drawn(present, display);
 		stats.present += present;
 		stats.pictures += 1;
 		if stats_on && now - stats_since >= Duration::from_secs(1) {
 			let sec = (now - stats_since).as_secs_f64();
 			let per = stats.pictures.max(1) as f64;
 			eprintln!(
-				"{:.1} frames/s, {:.1} pictures/s; emulation {:.2} ms, present (incl. vsync wait) {:.2} ms per picture; sound queued {:.0} ms",
+				"{}; {:.1} frames/s, {:.1} pictures/s; emulation {:.2} ms, drawing (incl. vsync wait) {:.2} ms per picture; sound queued {:.0} ms",
+				if vsync_paced { "paced by the refreshes" } else { "paced by the clock" },
 				stats.frames as f64 / sec,
 				stats.pictures as f64 / sec,
 				stats.emulation.as_secs_f64() * 1000.0 / per,

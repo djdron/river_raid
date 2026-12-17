@@ -417,7 +417,7 @@ int main(int argc, char **argv) {
 	atari.emplace(rom, osFont, pal, seed);
 	atari->setRiver(riverSeed, startBridge);
 	double pending = 0;   // original frames still to run
-	bool presentWaited = false;   // the last present() waited for the display's refresh
+	host::VsyncPacing vsync;   // whether the display's refreshes pace the loop
 	struct Stats {
 		uint64_t since = 0, emulation = 0, present = 0;
 		long frames = 0, pictures = 0;
@@ -533,15 +533,15 @@ int main(int argc, char **argv) {
 		const uint64_t now = host::Host::ticksNs();
 		const double dt = std::min(double(now - last) / 1e9, 0.1);
 		last = now;
+		bool vsyncPaced = false;
 		if (!shotPath) {
 			const host::Pace pace = host::paceFor(displayRate(), tv.frameRate());
 			pending += dt * pace.rate;
-			const bool vsyncPaced = pace.refreshesPerFrame && presentWaited;
+			vsyncPaced = vsync.paced(pace, now);
 			if (vsyncPaced) {
-				// The last picture waited for the display's refresh (full screen; in a window the
-				// system's compositor usually takes it at once): the refreshes pace the loop, one
-				// pass each. Round small timing jitter to whole refreshes. (Without the wait the
-				// sleep below paces the loop, and rounding would lose its oversleep.)
+				// Drawing waits for the display's refresh (host::VsyncPacing): the refreshes pace
+				// the loop, one pass each. Round small timing jitter to whole refreshes. (Without
+				// the wait the sleep below paces the loop, and rounding would lose its oversleep.)
 				const double step = 1.0 / pace.refreshesPerFrame;
 				const double steps = std::round(pending / step);
 				if (std::abs(pending - steps * step) < step / 4) pending = steps * step;
@@ -591,14 +591,14 @@ int main(int argc, char **argv) {
 		}
 		const uint64_t t1 = host::Host::ticksNs();
 		window.present();
-		const uint64_t presentNs = host::Host::ticksNs() - t1;
-		const double refresh = displayRate();
-		presentWaited = refresh > 0 && double(presentNs) > 0.25e9 / refresh;
+		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
+		vsync.drawn(presentNs, displayRate(), host::Host::ticksNs());
 		stats.present += presentNs;
 		stats.pictures++;
 		if (showStats && now - stats.since >= 1000000000) {
 			const double sec = double(now - stats.since) / 1e9;
-			std::fprintf(stderr, "%.1f frames/s, %.1f pictures/s; emulation %.2f ms, present (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
+			std::fprintf(stderr, "%s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
+				vsyncPaced ? "paced by the refreshes" : "paced by the clock",
 				stats.frames / sec, stats.pictures / sec, stats.emulation / 1e6 / std::max(1L, stats.pictures),
 				stats.present / 1e6 / std::max(1L, stats.pictures), 1000.0 * double(window.queuedSound()) / kSampleRate);
 			stats = Stats();

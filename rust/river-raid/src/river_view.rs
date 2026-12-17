@@ -761,8 +761,8 @@ fn main() {
 	let mut last = Instant::now();
 	let mut title = String::new();
 	let mut last_pass = last;
-	let mut present_waited = false; // the last present() waited for the display's refresh
-								 // -stats: once a second the frames run and the pictures shown, the time present() takes
+	let mut vsync = VsyncPacing::default(); // whether the display's refreshes pace the loop
+										 // -stats: once a second the frames run and the pictures shown, the time present() takes
 	let (mut stat_frames, mut stat_pictures, mut stat_present, mut stat_since) = (0u64, 0u64, Duration::ZERO, last);
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail(TITLE, &e.to_string()));
 
@@ -878,9 +878,9 @@ fn main() {
 		let v = SPEEDS[speed];
 		// The pace of the game's own (pace_for): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
-		// number of refreshes, and the refreshes pace the loop when present() waits for them.
+		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
 		let pace = pace_for(refresh_rate(canvas.window()), tv.frame_rate());
-		let vsync_paced = pace.refreshes_per_frame > 0 && present_waited;
+		let vsync_paced = vsync.paced(&pace);
 		let moving = if paused || shot_path.is_some() { 0.0 } else { v };
 		if !vsync_paced && shot_path.is_none() && moving == 0.0 {
 			// paused or stopped, and no wait in present(): about one pass per frame
@@ -967,19 +967,20 @@ fn main() {
 			}
 			break;
 		}
+		// drawing and presenting, with the wait for a refresh wherever the system has it
+		let t = Instant::now();
 		show_screen(&screen, &palette, &mut pixels, &mut texture);
 		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
-		let t = Instant::now();
 		canvas.present();
-		let refresh = refresh_rate(canvas.window());
 		let present = t.elapsed();
-		present_waited = refresh > 0.0 && present.as_secs_f64() > 0.25 / refresh;
+		let refresh = refresh_rate(canvas.window());
+		vsync.drawn(present, refresh);
 		stat_pictures += 1;
 		stat_present += present;
 		if stats && now - stat_since >= Duration::from_secs(1) {
 			let sec = (now - stat_since).as_secs_f64();
 			eprintln!(
-				"display {refresh:.2} Hz, {}; {:.1} frames/s, {:.1} pictures/s, present {:.2} ms per picture",
+				"display {refresh:.2} Hz, {}; {:.1} frames/s, {:.1} pictures/s, drawing (incl. vsync wait) {:.2} ms per picture",
 				if vsync_paced { "paced by the refreshes" } else { "paced by the clock" },
 				stat_frames as f64 / sec,
 				stat_pictures as f64 / sec,
