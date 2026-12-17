@@ -119,7 +119,7 @@ struct Host::Impl {
 	std::vector<uint32_t> pixels;
 	std::vector<SDL_Texture *> layerTextures;   // makeTexture's
 	SDL_Texture *layers = nullptr;              // beginLayers' target, the picture's size
-	bool showLayers = false;                    // endLayers: present() shows the target
+	bool showLayers = false;                    // endLayers: the target shown (until pixels())
 	std::vector<SDL_GameController *> pads;
 	int hiddenX = 0, hiddenY = 0;   // where the mouse pointer was hidden, on the screen
 	bool initialised = false;
@@ -435,12 +435,14 @@ void Host::setView(int x, int y, int width, int height) {
 
 void Host::setFilter(Filter filter) { impl_->filter = filter; }
 
-uint32_t *Host::pixels() { return impl_->pixels.data(); }
+uint32_t *Host::pixels() {
+	impl_->showLayers = false;   // the picture from the pixels again (until endLayers)
+	return impl_->pixels.data();
+}
 
 void Host::present() {
 	impl_->draw();
 	SDL_RenderPresent(impl_->renderer);
-	impl_->showLayers = false;
 }
 
 int Host::makeTexture(int w, int h, bool opaque) {

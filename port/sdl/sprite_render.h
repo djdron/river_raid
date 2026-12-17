@@ -9,8 +9,14 @@
 // - the plane, the tank and its shell: white pictures of their shapes, coloured by the
 //   texture's colour modulation (the shell's colour changes every 8 frames);
 // - the plane's bullet and the helicopter's missile: filled rectangles;
-// all in the order drawRiver() draws them, clipped to the river's area. The rest of the
-// picture (the panel, the scrolling line) stays the host's pixels.
+// all in the order drawRiver() draws them, clipped to the river's area. Below it, what
+// drawStatusBar() draws (src/status_bar.h), the same way:
+// - the panel's grey, the fuel needle and the logo's rows: filled rectangles;
+// - the panel's 3 rows of characters: a texture, drawn again when a character changes (the
+//   score, the lives, the bridge);
+// - the scrolling line: a texture of its 25 characters, drawn again when the line moves on by
+//   a character (every 8 frames in the attract mode), shown at the fine scroll.
+// So the host's pixels are not needed for the picture at all.
 //
 // capture() takes what the frame shows where drawRiver() would draw it (Game::afterDisplay):
 // the lines' shores and decorations, the objects' places and the colours then (the game goes on
@@ -24,6 +30,7 @@
 
 #include "game.h"
 #include "host.h"
+#include "status_bar.h"
 
 namespace host {
 
@@ -60,11 +67,24 @@ public:
 		uint8_t missileX = 0, missileY = 0;
 	};
 
+	// What drawStatusBar() draws (its arguments), captured where it would draw it.
+	struct Status {
+		bool valid = false;
+		const rr::Charsets *charsets = nullptr;
+		uint8_t panel[rr::kPanelBytes] = {};
+		uint8_t fuel = 0;
+		rr::Scroller scroller;
+		uint8_t logoX = 0;
+		bool pal = false;
+	};
+
 	void capture(const rr::Game &game, Frame &f) const;
-	// The frame's river area into the host's layers (between beginLayers and endLayers);
-	// palette: the 256 colours, 0xRRGGBB; viewLeft: the screen buffer's column at the
-	// picture's x 0.
-	void draw(Host &host, const Frame &f, const uint32_t palette[256], int viewLeft);
+	static void capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
+			const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s);
+	// The frame's river area and the rows below it into the host's layers (between beginLayers
+	// and endLayers); palette: the 256 colours, 0xRRGGBB; viewLeft: the screen buffer's column
+	// at the picture's x 0.
+	void draw(Host &host, const Frame &f, const Status &s, const uint32_t palette[256], int viewLeft);
 
 private:
 	struct RingKey {
@@ -75,6 +95,11 @@ private:
 	};
 	int picture(Host &host, uint16_t shapes, uint16_t colours, int rows, bool white, const uint32_t palette[256]);
 	void ensurePalette(Host &host, const uint32_t palette[256]);
+	void drawStatus(Host &host, const Status &s, const uint32_t palette[256], int viewLeft);
+	// a row of mode 6 characters into scratch_ (kNormalLeft's 2 pixels a colour clock), rows
+	// 8 high, at row y of a picture `width` wide
+	void mode6(const uint8_t *text, int count, const uint8_t *charset, const uint8_t colours[4],
+			const uint32_t palette[256], int width, int y);
 
 	const rr::Rom &rom_;
 	static constexpr int kRing = 256;
@@ -90,6 +115,12 @@ private:
 	};
 	std::map<std::tuple<uint16_t, uint16_t, int, bool>, Picture> pictures_;
 	std::vector<uint32_t> scratch_;
+	// the panel's characters (3 rows) and the scrolling line's: their textures and what they hold
+	int panelTexture_ = -1, scrollerTexture_ = -1;
+	bool panelValid_ = false, scrollerValid_ = false;
+	uint8_t panelShown_[rr::kPanelBytes] = {};
+	const rr::Charsets *panelCharsets_ = nullptr, *scrollerCharsets_ = nullptr;
+	uint8_t scrollerShown_ = 0;
 };
 
 }  // namespace host

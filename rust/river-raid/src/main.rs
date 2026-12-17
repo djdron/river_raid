@@ -70,6 +70,10 @@ struct Atari<'r> {
 	saved: Option<Saved>,
 	/// what the frame shows in the river area, for the GPU's sprites (sprite_render.rs)
 	sprite_frame: sprite_render::Frame,
+	/// what draw_status_bar() draws, for the GPU's sprites
+	status: sprite_render::Status,
+	/// -nosound: no sound made at all
+	sound: bool,
 	draw_pixels: bool,
 	capture_sprites: bool,
 }
@@ -108,6 +112,8 @@ impl<'r> Atari<'r> {
 			audio: Vec::new(),
 			saved: None,
 			sprite_frame: sprite_render::Frame::default(),
+			status: sprite_render::Status::default(),
+			sound: true,
 			draw_pixels: true,
 			capture_sprites: false,
 		}
@@ -123,16 +129,8 @@ impl<'r> Atari<'r> {
 			if self.frame >= Game::scroller_start_frame(self.pal) as i64 {
 				self.power_on_scroller.step(true);
 			}
-			draw_status_bar(
-				self.rom,
-				&self.charsets,
-				&self.power_on_panel,
-				0xFF,
-				&self.power_on_scroller,
-				self.power_on_logo,
-				&mut self.screen,
-				self.pal,
-			);
+			let (panel, scroller, logo) = (self.power_on_panel, self.power_on_scroller, self.power_on_logo);
+			self.status_bar(&panel, 0xFF, &scroller, logo);
 		} else {
 			if self.frame == game_start {
 				self.game.start_attract(self.pal);
@@ -168,16 +166,21 @@ impl<'r> Atari<'r> {
 			let out = self.game.output();
 			if out.screen_off {
 				self.sprite_frame.valid = false;
+				self.status.valid = false;
 				for row in self.screen.iter_mut() {
 					row.fill(0);
 				}
 			} else {
-				draw_status_bar(self.rom, &self.charsets, &out.panel.chars, out.fuel, out.scroller, out.logo_x, &mut self.screen, self.pal);
+				let (chars, fuel, scroller, logo_x) = (out.panel.chars, out.fuel, *out.scroller, out.logo_x);
+				self.status_bar(&chars, fuel, &scroller, logo_x);
 			}
 		}
 		self.random.next_frame();
 		// sound: the registers the VBI set at the end of the previous frame play for one frame
-		self.pokey.run(self.tv.cycles_per_frame(), &mut self.audio);
+		// (none made with -nosound)
+		if self.sound {
+			self.pokey.run(self.tv.cycles_per_frame(), &mut self.audio);
+		}
 		let regs = *self.game.pokey();
 		for c in 0..4 {
 			self.pokey.write(2 * c as i32, regs.audf[c]);
@@ -187,6 +190,16 @@ impl<'r> Atari<'r> {
 
 	/// How the river area is drawn: into the screen buffer (pixels), and what the GPU's sprites
 	/// draw captured (sprites); both for the checks.
+	/// The rows below the river: into the screen buffer, and/or captured for the GPU's sprites.
+	fn status_bar(&mut self, panel: &[u8; PANEL_BYTES], fuel: u8, scroller: &Scroller, logo_x: u8) {
+		if self.draw_pixels {
+			draw_status_bar(self.rom, &self.charsets, panel, fuel, scroller, logo_x, &mut self.screen, self.pal);
+		}
+		if self.capture_sprites {
+			sprite_render::capture_status(panel, fuel, scroller, logo_x, self.pal, &mut self.status);
+		}
+	}
+
 	fn set_render(&mut self, pixels: bool, sprites: bool) {
 		self.draw_pixels = pixels;
 		self.capture_sprites = sprites;
@@ -211,6 +224,7 @@ impl<'r> Atari<'r> {
 		self.power_on_logo = s.power_on_logo;
 		self.frame = s.frame;
 		self.sprite_frame.valid = false; // (drawn again by the next frame)
+		self.status.valid = false;
 		true
 	}
 }
@@ -348,11 +362,8 @@ struct Stats {
 	present: Duration,
 }
 
-/// The rows from here on are the pixels' with the GPU's sprites too (the panel, the scrolling line).
-const PANEL_ROW: i32 = (RIVER_TOP + RIVER_ROWS) as i32;
-
-/// The picture to show: the pixels' texture, or with the sprites the river area put together by
-/// the GPU over it (if render targets fail here, the pixels from then on).
+/// The picture to show: the pixels' texture, or with the sprites the picture put together by the
+/// GPU (if render targets fail here, the pixels from then on).
 fn picture<'a, 't>(
 	canvas: &mut sdl3::render::WindowCanvas,
 	sprites: &'a mut SpriteRender<'_, 't>,
@@ -362,7 +373,7 @@ fn picture<'a, 't>(
 	texture: &'a mut Texture<'t>,
 ) -> &'a mut Texture<'t> {
 	if *gpu {
-		if sprites.draw(canvas, &atari.sprite_frame, palette, VIEW_LEFT as i32, texture, PANEL_ROW) {
+		if sprites.draw(canvas, &atari.sprite_frame, &atari.status, palette, VIEW_LEFT as i32, VIEW_WIDTH as u32, VIEW_HEIGHT as u32) {
 			return sprites.layers.as_mut().unwrap();
 		}
 		*gpu = false;
@@ -589,7 +600,8 @@ fn main() {
 	let mut atari = Atari::new(&rom, &os_font, pal, seed);
 	atari.game.set_river(river_seed, start_bridge);
 	atari.set_render(!gpu || check_render > 0, gpu || check_render > 0);
-	let mut sprite_render = SpriteRender::new(&rom, &creator);
+	atari.sound = sound && shot_path.is_none();
+	let mut sprite_render = SpriteRender::new(&rom, build_charsets(&rom, &os_font), &creator);
 	let mut pending = 0.0f64;
 	let mut last_sample = 0i16; // the last sample played (pad_sound)
 	let mut last = Instant::now();
@@ -649,7 +661,15 @@ fn main() {
 			atari.frame(&inp);
 			atari.audio.clear();
 			show(&atari, &palette, &mut pixels, &mut texture);
-			let layers = if sprite_render.draw(&mut canvas, &atari.sprite_frame, &palette, VIEW_LEFT as i32, &texture, PANEL_ROW) {
+			let layers = if sprite_render.draw(
+				&mut canvas,
+				&atari.sprite_frame,
+				&atari.status,
+				&palette,
+				VIEW_LEFT as i32,
+				VIEW_WIDTH as u32,
+				VIEW_HEIGHT as u32,
+			) {
 				sprite_render.read(&mut canvas)
 			} else {
 				None
@@ -687,7 +707,9 @@ fn main() {
 			}
 			atari.frame(&inp);
 		}
-		show(&atari, &palette, &mut pixels, &mut texture);
+		if !gpu {
+			show(&atari, &palette, &mut pixels, &mut texture);
+		}
 		let source = picture(&mut canvas, &mut sprite_render, &mut gpu, &mut atari, &palette, &mut texture);
 		draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		let (w, h) = canvas.output_size().unwrap_or((1, 1));
@@ -799,6 +821,7 @@ fn main() {
 					fit_height(canvas.window_mut(), view(border, pal), tv.pixel_aspect());
 					set_refresh_rate(canvas.window_mut(), fullscreen_rate(pal));
 					atari = Atari::new(&rom, &os_font, pal, seed);
+					atari.sound = sound && shot_path.is_none();
 					atari.game.set_river(river_seed, start_bridge);
 					pending = 0.0;
 					state_note.clear();
@@ -877,7 +900,9 @@ fn main() {
 
 		// drawing and presenting, with the wait for a refresh wherever the system has it
 		let t1 = Instant::now();
-		show(&atari, &palette, &mut pixels, &mut texture);
+		if !gpu {
+			show(&atari, &palette, &mut pixels, &mut texture);
+		}
 		let source = picture(&mut canvas, &mut sprite_render, &mut gpu, &mut atari, &palette, &mut texture);
 		draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		atari.set_render(!gpu, gpu);

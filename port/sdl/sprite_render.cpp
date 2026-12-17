@@ -103,6 +103,7 @@ void SpriteRender::ensurePalette(Host &host, const uint32_t palette[256]) {
 		ringValid_.assign(kRing, false);
 	}
 	std::fill(ringValid_.begin(), ringValid_.end(), false);
+	panelValid_ = scrollerValid_ = false;
 	// the objects' pictures carry their colours: made again
 	for (auto &[key, p] : pictures_) {
 		if (p.white) continue;
@@ -140,8 +141,81 @@ int SpriteRender::picture(Host &host, uint16_t shapes, uint16_t colours, int row
 	return t;
 }
 
-void SpriteRender::draw(Host &host, const Frame &f, const uint32_t palette[256], int viewLeft) {
+void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
+		const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s) {
+	s.valid = true;
+	s.charsets = &cs;
+	std::memcpy(s.panel, panel, rr::kPanelBytes);
+	s.fuel = fuel;
+	s.scroller = scroller;
+	s.logoX = logoX;
+	s.pal = pal;
+}
+
+void SpriteRender::mode6(const uint8_t *text, int count, const uint8_t *charset, const uint8_t colours[4],
+		const uint32_t palette[256], int width, int y) {
+	for (int c = 0; c < count; c++) {
+		const uint8_t code = text[c];
+		const uint8_t *glyph = charset + (code & 0x3F) * 8;
+		const uint32_t colour = 0xFF000000u | palette[colours[code >> 6]];
+		for (int row = 0; row < 8; row++)
+			for (int bit = 0; bit < 8; bit++) {
+				uint32_t *p = &scratch_[size_t((y + row) * width + c * 16 + bit * 2)];
+				p[0] = p[1] = glyph[row] & (0x80 >> bit) ? colour : 0;
+			}
+	}
+}
+
+// drawStatusBar()'s order: the grey, the needle, the panel's characters over them, the logo,
+// the scrolling line over it; all clipped to columns kVisFirst..kVisLast (its plot()).
+void SpriteRender::drawStatus(Host &host, const Status &s, const uint32_t palette[256], int viewLeft) {
+	if (!s.valid || !s.charsets) return;
+	const rr::StatusLayout &layout = rr::statusLayout(s.pal);
+	const int top = rr::kRiverTop + rr::kRiverRows;
+	host.layerClip(rr::kVisFirst - viewLeft, top, rr::kVisLast + 1 - rr::kVisFirst, rr::kScreenHeight - top);
+	host.layerFill(rr::kBackFirst - viewLeft, rr::kPanelTop, rr::kBackLast + 1 - rr::kBackFirst,
+			layout.panelBottom + 1 - rr::kPanelTop, palette[0x06]);
+	host.layerFill(2 * (rr::needlePosition(s.fuel) - 32) - viewLeft, layout.needleTop, 4, 10, palette[0x1E]);
+
+	constexpr int kPanelWidth = 20 * 16, kScrollerWidth = rr::kScrollerChars * 16;
+	if (panelTexture_ < 0) panelTexture_ = host.makeTexture(kPanelWidth, 24, false);
+	if (!panelValid_ || panelCharsets_ != s.charsets || std::memcmp(panelShown_, s.panel, rr::kPanelBytes)) {
+		scratch_.assign(size_t(kPanelWidth * 24), 0);
+		for (int r = 0; r < 3; r++) mode6(s.panel + r * 20, 20, s.charsets->panel, rr::kPanelColours, palette, kPanelWidth, 8 * r);
+		host.setTexture(panelTexture_, 0, 24, scratch_.data());
+		std::memcpy(panelShown_, s.panel, rr::kPanelBytes);
+		panelCharsets_ = s.charsets;
+		panelValid_ = true;
+	}
+	for (int r = 0; r < 3; r++)
+		host.layerTexture(panelTexture_, 0, 8 * r, kPanelWidth, 8, rr::kNormalLeft - viewLeft, layout.rows[r], kPanelWidth, 8);
+
+	for (int k = 0; k < 7; k++) {
+		const uint32_t colour = palette[rom_.logoColour(6 - k)];
+		const int y = layout.scrollerTop + k;
+		host.layerFill(2 * (s.logoX - 32) - viewLeft, y, 48, 1, colour);
+		host.layerFill(2 * (uint8_t(s.logoX + 0x15 - k) - 32) - viewLeft, y, 16, 1, colour);
+	}
+
+	if (scrollerTexture_ < 0) scrollerTexture_ = host.makeTexture(kScrollerWidth, 8, false);
+	if (!scrollerValid_ || scrollerCharsets_ != s.charsets || scrollerShown_ != s.scroller.textLo) {
+		uint8_t text[rr::kScrollerChars];
+		for (int i = 0; i < rr::kScrollerChars; i++) text[i] = rom_.scrollerText(s.scroller.textLo + unsigned(i));
+		static const uint8_t kColours[4] = {rr::kScrollerColour, rr::kScrollerColour, rr::kScrollerColour, rr::kScrollerColour};
+		scratch_.assign(size_t(kScrollerWidth * 8), 0);
+		mode6(text, rr::kScrollerChars, s.charsets->scroller, kColours, palette, kScrollerWidth, 0);
+		host.setTexture(scrollerTexture_, 0, 8, scratch_.data());
+		scrollerShown_ = s.scroller.textLo;
+		scrollerCharsets_ = s.charsets;
+		scrollerValid_ = true;
+	}
+	host.layerTexture(scrollerTexture_, 0, 0, kScrollerWidth, 8, 2 + 2 * s.scroller.fineScroll - viewLeft, layout.scrollerTop,
+			kScrollerWidth, 8);
+}
+
+void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint32_t palette[256], int viewLeft) {
 	ensurePalette(host, palette);
+	drawStatus(host, s, palette, viewLeft);
 	if (!f.valid || ring_ < 0) return;
 	const int top = kRiverFirstLine - 8;   // the river's first row in the screen buffer
 	host.layerClip(kFirstColumn - viewLeft, top, kLastColumn + 1 - kFirstColumn, kRiverLines);

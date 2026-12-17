@@ -266,6 +266,8 @@ struct Attract<'r> {
 	capture_sprites: bool,
 	/// the moment shown by draw() is the replay's
 	shown_replay: bool,
+	/// what draw() put below the river, for the GPU's sprites
+	status: sprite_render::Status,
 }
 
 impl<'r> Attract<'r> {
@@ -296,6 +298,7 @@ impl<'r> Attract<'r> {
 			draw_pixels: true,
 			capture_sprites: false,
 			shown_replay: false,
+			status: sprite_render::Status::default(),
 		};
 		a.restart();
 		a
@@ -520,6 +523,10 @@ impl<'r> Attract<'r> {
 			show_panel_bridge(&mut panel, self.bridge(target.max(0)));
 		}
 		draw_status_bar(self.rom, &self.charsets, &panel, 0xFF, &m.scroller, m.logo_shown, screen, self.pal);
+		if self.capture_sprites {
+			let (scroller, logo) = (m.scroller, m.logo_shown);
+			sprite_render::capture_status(&panel, 0xFF, &scroller, logo, self.pal, &mut self.status);
+		}
 		// full tank
 	}
 
@@ -530,6 +537,10 @@ impl<'r> Attract<'r> {
 		self.capture_sprites = sprites;
 	}
 	/// What the moment draw() showed has in the river area, for the GPU's sprites.
+	/// What draw() put below the river, for the GPU's sprites.
+	fn shown_status(&self) -> &sprite_render::Status {
+		&self.status
+	}
 	fn shown_sprites(&self) -> &sprite_render::Frame {
 		match &self.replay {
 			Some(r) if self.shown_replay => &r.sprite_frame,
@@ -820,8 +831,7 @@ fn main() {
 	attract.set_river(river_seed, start_bridge);
 	let mut screen = blank_screen();
 	let mut pixels = vec![0u32; VIEW_WIDTH * VIEW_HEIGHT];
-	let mut sprite_render = SpriteRender::new(&rom, &creator);
-	const PANEL_ROW: i32 = (RIVER_TOP + RIVER_ROWS) as i32;
+	let mut sprite_render = SpriteRender::new(&rom, build_charsets(&rom, &os_font), &creator);
 	let mut speed = NORMAL_SPEED;
 	let mut pending = 0.0f64; // original frames still to run
 	let mut last_sample = 0i16; // the last sample played (pad_sound)
@@ -847,7 +857,15 @@ fn main() {
 			attract.draw(back, &mut screen, false);
 			attract.audio.clear();
 			show_screen(&screen, &palette, &mut pixels, &mut texture);
-			let layers = if sprite_render.draw(&mut canvas, attract.shown_sprites(), &palette, VIEW_LEFT as i32, &texture, PANEL_ROW) {
+			let layers = if sprite_render.draw(
+				&mut canvas,
+				attract.shown_sprites(),
+				attract.shown_status(),
+				&palette,
+				VIEW_LEFT as i32,
+				VIEW_WIDTH as u32,
+				VIEW_HEIGHT as u32,
+			) {
 				sprite_render.read(&mut canvas)
 			} else {
 				None
@@ -1080,13 +1098,23 @@ fn main() {
 					fail(TITLE, &format!("Cannot save {path}: {e}"));
 				}
 			} else {
-				show_screen(&screen, &palette, &mut pixels, &mut texture);
-				let source =
-					if gpu && sprite_render.draw(&mut canvas, attract.shown_sprites(), &palette, VIEW_LEFT as i32, &texture, PANEL_ROW) {
-						sprite_render.layers.as_mut().unwrap()
-					} else {
-						&mut texture
-					};
+				if !gpu {
+					show_screen(&screen, &palette, &mut pixels, &mut texture);
+				}
+				let source = if gpu
+					&& sprite_render.draw(
+						&mut canvas,
+						attract.shown_sprites(),
+						attract.shown_status(),
+						&palette,
+						VIEW_LEFT as i32,
+						VIEW_WIDTH as u32,
+						VIEW_HEIGHT as u32,
+					) {
+					sprite_render.layers.as_mut().unwrap()
+				} else {
+					&mut texture
+				};
 				draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 				if let Err(e) = save_picture(&canvas, path) {
 					fail(TITLE, &format!("Cannot save {path}: {e}"));
@@ -1096,10 +1124,20 @@ fn main() {
 		}
 		// drawing and presenting, with the wait for a refresh wherever the system has it
 		let t = Instant::now();
-		show_screen(&screen, &palette, &mut pixels, &mut texture);
+		if !gpu {
+			show_screen(&screen, &palette, &mut pixels, &mut texture);
+		}
 		let mut source = &mut texture;
 		if gpu {
-			if sprite_render.draw(&mut canvas, attract.shown_sprites(), &palette, VIEW_LEFT as i32, source, PANEL_ROW) {
+			if sprite_render.draw(
+				&mut canvas,
+				attract.shown_sprites(),
+				attract.shown_status(),
+				&palette,
+				VIEW_LEFT as i32,
+				VIEW_WIDTH as u32,
+				VIEW_HEIGHT as u32,
+			) {
 				source = sprite_render.layers.as_mut().unwrap();
 			} else {
 				gpu = false; // no render targets here

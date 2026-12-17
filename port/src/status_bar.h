@@ -67,6 +67,28 @@ struct Scroller {
 	void step(bool attract);
 };
 
+// Where the parts of rows 180..239 are, for drawStatusBar() and the GPU's sprites
+// (port/sdl/sprite_render.h): the panel background spans columns kBackFirst..kBackLast,
+// characters and sprites kVisFirst..kVisLast.
+constexpr int kBackFirst = 24, kBackLast = 359;
+constexpr int kVisFirst = 10, kVisLast = 373;
+constexpr int kPanelTop = 181;
+constexpr int kNormalLeft = 32;   // normal-width playfield (DMACTL $3E): the panel's left column
+constexpr uint8_t kPanelColours[4] = {0x1E, 0x8E, 0x1E, 0x00};   // by bits 7-6 of a code
+constexpr uint8_t kScrollerColour = 0x0C;
+constexpr int kScrollerChars = 25;   // the scrolling line's characters (wide playfield)
+// Rows of the panel and the scrolling line, as the end of the display list ($B77A, NTSC or PAL
+// variant) places them; the needle's and the logo's sprite rows move with them (B135, B14F).
+struct StatusLayout {
+	int panelBottom;      // grey from kPanelTop to here
+	int rows[3];          // mode 6 rows
+	int needleTop;        // first of the needle's 10 rows
+	int scrollerTop;      // the scrolling line, and the logo's 7 rows
+};
+const StatusLayout &statusLayout(bool pal);
+// The fuel needle's horizontal position (colour clock): $5B / 8 + $5C (B527).
+inline int needlePosition(uint8_t fuel) { return fuel / 8 + 0x5C; }
+
 // Draws rows 180..239. fuel is $5B (the gauge needle); logoX is the logo position the display
 // uses this frame (the value before the frame's step()); pal: the PAL machine's layout.
 void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPanelBytes], uint8_t fuel,

@@ -281,6 +281,7 @@ public:
 		std::memcpy(panel, panel_, sizeof panel);
 		if (lines() > 0) rr::showPanelBridge(panel, bridge(std::max(target, 0L)));
 		rr::drawStatusBar(rom_, charsets_, panel, 0xFF, m->scroller, m->logoShown, screen, pal_);   // full tank
+		if (captureSprites_) host::SpriteRender::capture(charsets_, panel, 0xFF, m->scroller, m->logoShown, pal_, status_);
 	}
 
 	// Gets the moment `back` lines before the newest one ready for draw(), for a jump (B /
@@ -298,6 +299,7 @@ public:
 		captureSprites_ = sprites;
 	}
 	const host::SpriteRender::Frame &shownSprites() const { return *shownSprites_; }
+	const host::SpriteRender::Status &shownStatus() const { return status_; }
 	// The moment shown drawn again (after switching how): the present run again by the replay.
 	void redraw() {
 		liveStale_ = true;
@@ -500,6 +502,7 @@ private:
 	host::SpriteRender capturer_{rom_};   // (its capture() only: the textures are main's)
 	bool drawPixels_ = true, captureSprites_ = false;
 	const host::SpriteRender::Frame *shownSprites_ = nullptr;
+	host::SpriteRender::Status status_;   // what draw() put below the river, for the sprites
 	bool pal_;
 	uint32_t seed_;
 	uint32_t riverSeed_ = 0;   // -seed, -bridge
@@ -668,20 +671,21 @@ int main(int argc, char **argv) {
 	attract.setRiver(riverSeed, startBridge);
 	static uint8_t screen[rr::kScreenHeight][rr::kScreenWidth];
 	host::SpriteRender spriteRender(rom);   // the GPU's textures (render "sprites")
-	// The picture: the screen buffer into the host's pixels; with the sprites, the river area
-	// put together by the GPU over them (the rest, the panel and the scrolling line, the pixels')
+	// The picture: the screen buffer into the host's pixels; with the sprites, put together by
+	// the GPU instead, the pixels not needed (both for the checks)
 	auto showPicture = [&]() {
-		uint32_t *pixels = window.pixels();
-		for (int y = 0; y < kViewHeight; y++)
-			for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[screen[kViewTop + y][kViewLeft + x]];
+		if (!gpu || checkRender) {
+			uint32_t *pixels = window.pixels();
+			for (int y = 0; y < kViewHeight; y++)
+				for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[screen[kViewTop + y][kViewLeft + x]];
+		}
 		if (!gpu && !checkRender) return;
 		if (!window.beginLayers(palette[0])) {
 			gpu = false;   // no render targets here
 			attract.setRender(true, false);
 			return;
 		}
-		spriteRender.draw(window, attract.shownSprites(), palette, kViewLeft);
-		window.layerPixels(rr::kRiverTop + rr::kRiverRows, kViewHeight - rr::kRiverTop - rr::kRiverRows);
+		spriteRender.draw(window, attract.shownSprites(), attract.shownStatus(), palette, kViewLeft);
 		window.endLayers();
 	};
 	if (checkRender) {

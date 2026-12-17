@@ -9,9 +9,13 @@
 //! - the plane's bullet and the helicopter's missile: filled rectangles;
 //!
 //! all in the order draw_river() draws them, clipped to the river's area, into a target texture
-//! the picture's size, over which the rest of the picture (the panel, the scrolling line) is
-//! copied from the pixels' texture. capture() takes what the frame shows when draw_river()
-//! would draw it (the game goes on before the picture is drawn, and a reset clears the river).
+//! the picture's size. Below the river, what draw_status_bar() draws, the same way: the panel's
+//! grey, the fuel needle and the logo's rows as filled rectangles, the panel's 3 rows of
+//! characters as a texture drawn again when a character changes, the scrolling line as a
+//! texture of its 25 characters drawn again when it moves on by a character, shown at the fine
+//! scroll; so the pixels are not needed for the picture at all. capture() and capture_status()
+//! take what the frame shows when draw_river() and draw_status_bar() would draw it (the game
+//! goes on before the picture is drawn, and a reset clears the river).
 
 use std::collections::HashMap;
 
@@ -20,6 +24,10 @@ use rr_core::objects::slotflag;
 use rr_core::river_draw::ROW_WIDTH;
 use rr_core::river_gen::{line_bytes, Decoration, Shores, LINE_BYTES};
 use rr_core::rom::Rom;
+use rr_core::status_bar::{
+	needle_position, status_layout, Charsets, Scroller, BACK_FIRST, BACK_LAST, NORMAL_LEFT, PANEL_BYTES, PANEL_COLOURS, PANEL_TOP,
+	SCROLLER_CHARS, SCROLLER_COLOUR, VIS_FIRST, VIS_LAST,
+};
 use sdl3::pixels::{PixelFormat, PixelFormatEnum};
 use sdl3::rect::Rect;
 use sdl3::render::{BlendMode, FRect, ScaleMode, Texture, TextureCreator, WindowCanvas};
@@ -147,6 +155,48 @@ struct RingKey {
 	palette_hash: u32,
 }
 
+/// What draw_status_bar() draws (its arguments but the character sets).
+#[derive(Clone)]
+pub struct Status {
+	pub valid: bool,
+	panel: [u8; PANEL_BYTES],
+	fuel: u8,
+	scroller: Scroller,
+	logo_x: u8,
+	pal: bool,
+}
+
+impl Default for Status {
+	fn default() -> Self {
+		Status { valid: false, panel: [0; PANEL_BYTES], fuel: 0, scroller: Scroller::default(), logo_x: 0, pal: false }
+	}
+}
+
+/// What draw_status_bar() would draw now.
+pub fn capture_status(panel: &[u8; PANEL_BYTES], fuel: u8, scroller: &Scroller, logo_x: u8, pal: bool, s: &mut Status) {
+	*s = Status { valid: true, panel: *panel, fuel, scroller: *scroller, logo_x, pal };
+}
+
+const PANEL_WIDTH: usize = 20 * 16;
+const SCROLLER_WIDTH: usize = SCROLLER_CHARS * 16;
+
+/// A row of mode 6 characters into `out` (a picture `width` wide, 2 pixels a colour clock),
+/// 8 rows from row y; set pixels in their colours, the rest transparent.
+fn mode6(out: &mut [u32], width: usize, y: usize, text: &[u8], charset: &[u8; 512], colours: &[u8; 4], palette: &[u32; 256]) {
+	for (c, &code) in text.iter().enumerate() {
+		let glyph = &charset[(code & 0x3F) as usize * 8..];
+		let colour = 0xFF00_0000 | palette[colours[(code >> 6) as usize] as usize];
+		for (row, &bits) in glyph.iter().take(8).enumerate() {
+			for bit in 0..8 {
+				let i = (y + row) * width + c * 16 + bit * 2;
+				let v = if bits & (0x80 >> bit) != 0 { colour } else { 0 };
+				out[i] = v;
+				out[i + 1] = v;
+			}
+		}
+	}
+}
+
 /// A picture's key: shapes, colours (0: white), rows, white.
 type PictureKey = (u16, u16, i32, bool);
 
@@ -160,6 +210,12 @@ pub struct SpriteRender<'r, 't> {
 	/// The picture put together (the picture's size)
 	pub layers: Option<Texture<'t>>,
 	scratch: Vec<u32>,
+	charsets: Charsets,
+	/// the panel's characters (3 rows) and the scrolling line's: textures and what they hold
+	panel: Option<Texture<'t>>,
+	panel_shown: Option<[u8; PANEL_BYTES]>,
+	scroller: Option<Texture<'t>>,
+	scroller_shown: Option<u8>,
 }
 
 fn bytes(p: &[u32]) -> Vec<u8> {
@@ -167,7 +223,7 @@ fn bytes(p: &[u32]) -> Vec<u8> {
 }
 
 impl<'r, 't> SpriteRender<'r, 't> {
-	pub fn new(rom: &'r Rom, creator: &'t TextureCreator<WindowContext>) -> Self {
+	pub fn new(rom: &'r Rom, charsets: Charsets, creator: &'t TextureCreator<WindowContext>) -> Self {
 		SpriteRender {
 			rom,
 			creator,
@@ -177,6 +233,11 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			pictures: HashMap::new(),
 			layers: None,
 			scratch: Vec::new(),
+			charsets,
+			panel: None,
+			panel_shown: None,
+			scroller: None,
+			scroller_shown: None,
 		}
 	}
 
@@ -220,6 +281,8 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			self.ring = self.texture(ROW_WIDTH as u32, RING as u32, true);
 		}
 		self.ring_keys.iter_mut().for_each(|k| *k = None);
+		self.panel_shown = None;
+		self.scroller_shown = None;
 		// the objects' pictures carry their colours: made again
 		let keys: Vec<PictureKey> = self.pictures.keys().copied().filter(|k| !k.3).collect();
 		for k in keys {
@@ -242,19 +305,20 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		Some(key)
 	}
 
-	/// The frame's river area and the rows from `pixels_from` of the pixels' texture (the
-	/// picture's size, view_left: the screen buffer's column at its x 0) put together into
-	/// `layers`. False: no render targets here.
+	/// The frame's river area and the rows below it put together into `layers` (w x h, the
+	/// picture's size; view_left: the screen buffer's column at its x 0). False: no render
+	/// targets here.
+	#[allow(clippy::too_many_arguments)]
 	pub fn draw(
 		&mut self,
 		canvas: &mut WindowCanvas,
 		f: &Frame,
+		st: &Status,
 		palette: &[u32; 256],
 		view_left: i32,
-		pixels: &Texture,
-		pixels_from: i32,
+		w: u32,
+		h: u32,
 	) -> bool {
-		let (w, h) = (pixels.width(), pixels.height());
 		if self.layers.is_none() {
 			match self.creator.create_texture_target(PixelFormat::from(PixelFormatEnum::ARGB8888), w, h) {
 				Ok(mut t) => {
@@ -292,6 +356,37 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				let _ = ring.update(Rect::new(0, row as i32, ROW_WIDTH as u32, 1), &bytes(&row_pixels), ROW_WIDTH * 4);
 			}
 			self.ring_keys[row] = Some(key);
+		}
+		// the panel's and the scrolling line's characters
+		if st.valid {
+			if self.panel.is_none() {
+				self.panel = self.texture(PANEL_WIDTH as u32, 24, false);
+			}
+			if self.panel_shown != Some(st.panel) {
+				let mut out = vec![0u32; PANEL_WIDTH * 24];
+				for r in 0..3 {
+					mode6(&mut out, PANEL_WIDTH, 8 * r, &st.panel[r * 20..r * 20 + 20], &self.charsets.panel, &PANEL_COLOURS, palette);
+				}
+				if let Some(t) = self.panel.as_mut() {
+					let _ = t.update(None, &bytes(&out), PANEL_WIDTH * 4);
+				}
+				self.panel_shown = Some(st.panel);
+			}
+			if self.scroller.is_none() {
+				self.scroller = self.texture(SCROLLER_WIDTH as u32, 8, false);
+			}
+			if self.scroller_shown != Some(st.scroller.text_lo) {
+				let mut text = [0u8; SCROLLER_CHARS];
+				for (i, t) in text.iter_mut().enumerate() {
+					*t = self.rom.scroller_text(st.scroller.text_lo as u32 + i as u32);
+				}
+				let mut out = vec![0u32; SCROLLER_WIDTH * 8];
+				mode6(&mut out, SCROLLER_WIDTH, 0, &text, &self.charsets.scroller, &[SCROLLER_COLOUR; 4], palette);
+				if let Some(t) = self.scroller.as_mut() {
+					let _ = t.update(None, &bytes(&out), SCROLLER_WIDTH * 4);
+				}
+				self.scroller_shown = Some(st.scroller.text_lo);
+			}
 		}
 		// the pictures needed, made first (the drawing below only borrows them)
 		let mut draws: Vec<(PictureKey, FRect, u8)> = Vec::new();
@@ -353,10 +448,45 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				}
 				white(c, f.shell, 16, f.shell_x, f.shell_y as i32, f.shell_colour);
 			}
-			// the rest of the picture: the pixels'
-			c.set_clip_rect(None);
-			let r = FRect::new(0.0, pixels_from as f32, w as f32, (h as i32 - pixels_from) as f32);
-			let _ = c.copy(pixels, r, r);
+			// below the river, in draw_status_bar()'s order, clipped to columns VIS_FIRST..=VIS_LAST
+			if st.valid {
+				let layout = status_layout(st.pal);
+				let top = (RIVER_FIRST_LINE - 8) + RIVER_LINES as i32;
+				c.set_clip_rect(Rect::new(VIS_FIRST - view_left, top, (VIS_LAST + 1 - VIS_FIRST) as u32, (h as i32 - top).max(0) as u32));
+				let fill = |c: &mut WindowCanvas, x: i32, y: i32, w: i32, h: i32, colour: u8| {
+					c.set_draw_color(rgb(palette[colour as usize]));
+					let _ = c.fill_rect(FRect::new(x as f32, y as f32, w as f32, h as f32));
+				};
+				fill(
+					c,
+					BACK_FIRST as i32 - view_left,
+					PANEL_TOP as i32,
+					(BACK_LAST + 1 - BACK_FIRST) as i32,
+					(layout.panel_bottom + 1 - PANEL_TOP) as i32,
+					0x06,
+				);
+				fill(c, 2 * (needle_position(st.fuel) - 32) - view_left, layout.needle_top as i32, 4, 10, 0x1E);
+				if let Some(t) = self.panel.as_ref() {
+					for (r, &row) in layout.rows.iter().enumerate() {
+						let src = FRect::new(0.0, (8 * r) as f32, PANEL_WIDTH as f32, 8.0);
+						let _ = c.copy(t, src, FRect::new((NORMAL_LEFT - view_left) as f32, row as f32, PANEL_WIDTH as f32, 8.0));
+					}
+				}
+				for k in 0..7 {
+					let colour = self.rom.logo_colour(6 - k);
+					let y = (layout.scroller_top + k as usize) as i32;
+					fill(c, 2 * (st.logo_x as i32 - 32) - view_left, y, 48, 1, colour);
+					fill(c, 2 * ((st.logo_x as i32 + 0x15 - k) as u8 as i32 - 32) - view_left, y, 16, 1, colour);
+				}
+				if let Some(t) = self.scroller.as_ref() {
+					let x = 2 + 2 * st.scroller.fine_scroll as i32 - view_left;
+					let _ = c.copy(
+						t,
+						FRect::new(0.0, 0.0, SCROLLER_WIDTH as f32, 8.0),
+						FRect::new(x as f32, layout.scroller_top as f32, SCROLLER_WIDTH as f32, 8.0),
+					);
+				}
+			}
 		});
 		self.layers = Some(layers);
 		ok.is_ok()

@@ -11,10 +11,6 @@ namespace {
 // 2 columns, and position 32 is the left edge of the buffer.
 int columnOf(int hpos) { return 2 * (hpos - 32); }
 
-// Visible columns: the panel background spans 24..359, characters and sprites 10..373.
-constexpr int kBackFirst = 24, kBackLast = 359;
-constexpr int kVisFirst = 10, kVisLast = 373;
-
 void plot(uint8_t screen[kScreenHeight][kScreenWidth], int y, int x, int w, uint8_t c) {
 	for (int i = x; i < x + w; i++)
 		if (i >= kVisFirst && i <= kVisLast) screen[y][i] = c;
@@ -33,22 +29,13 @@ void drawMode6(uint8_t screen[kScreenHeight][kScreenWidth], int top, const uint8
 	}
 }
 
-// Rows of the panel and the scrolling line, as the end of the display list ($B77A, NTSC or PAL
-// variant) places them; the needle's and the logo's sprite rows move with them (B135, B14F).
-struct Layout {
-	int panelBottom;      // grey from kPanelTop to here
-	int rows[3];          // mode 6 rows
-	int needleTop;        // first of the needle's 10 rows
-	int scrollerTop;      // the scrolling line, and the logo's 7 rows
-};
-constexpr int kPanelTop = 181;
-// NTSC: 2 blank lines, a row, 1 blank, 2 rows, 3 + 1 blank, the scrolling line
-constexpr Layout kNtscLayout = {209, {182, 191, 199}, 0xCC - 8, 211};
-// PAL: 6 blank lines, a row, 4 blank, 2 rows, 6 + 3 blank, the scrolling line
-constexpr Layout kPalLayout = {219, {186, 198, 206}, 0xCC + 7 - 8, 223};
-constexpr int kNormalLeft = 32;                        // normal-width playfield (DMACTL $3E)
-
 }  // namespace
+
+// NTSC: 2 blank lines, a row, 1 blank, 2 rows, 3 + 1 blank, the scrolling line
+constexpr StatusLayout kNtscLayout = {209, {182, 191, 199}, 0xCC - 8, 211};
+// PAL: 6 blank lines, a row, 4 blank, 2 rows, 6 + 3 blank, the scrolling line
+constexpr StatusLayout kPalLayout = {219, {186, 198, 206}, 0xCC + 7 - 8, 223};
+const StatusLayout &statusLayout(bool pal) { return pal ? kPalLayout : kNtscLayout; }
 
 Charsets buildCharsets(const Rom &rom, const uint8_t osFont[kOsFontBytes]) {
 	// RAM $0600-$09FF as A0FB-A143 leaves it. The copy loop starts at byte 8, so character 0
@@ -113,7 +100,7 @@ void Scroller::step(bool attract) {
 
 void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPanelBytes], uint8_t fuel,
 		const Scroller &scroller, uint8_t logoX, uint8_t screen[kScreenHeight][kScreenWidth], bool pal) {
-	const Layout &layout = pal ? kPalLayout : kNtscLayout;
+	const StatusLayout &layout = statusLayout(pal);
 	for (int y = kRiverTop + kRiverRows; y < kScreenHeight; y++) std::memset(screen[y], 0, kScreenWidth);
 
 	// Panel (DLI B66B-B6BC): background $06, colours PF0 $1E, PF1 $8E, PF2 $1E, PF3 $00.
@@ -122,9 +109,8 @@ void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPane
 		for (int x = kBackFirst; x <= kBackLast; x++) screen[y][x] = 0x06;
 	// fuel needle: missile 1, 2 colour clocks wide, colour $1E, PM rows $CC-$D5 ($D3-$DC on
 	// PAL), horizontal position $5B / 8 + $5C (B527)
-	const int needleX = columnOf(fuel / 8 + 0x5C);
+	const int needleX = columnOf(needlePosition(fuel));
 	for (int y = layout.needleTop; y < layout.needleTop + 10; y++) plot(screen, y, needleX, 4, 0x1E);
-	static const uint8_t kPanelColours[4] = {0x1E, 0x8E, 0x1E, 0x00};
 	for (int r = 0; r < 3; r++) drawMode6(screen, layout.rows[r], panel + r * 20, 20, cs.panel, kPanelColours, kNormalLeft);
 
 	// Rainbow logo (DLI B72A-B773): player 3 at quad width (data $FC) at logoX and player 2
@@ -140,10 +126,10 @@ void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPane
 
 	// Scrolling line: wide playfield, characters from $B800 + textLo in colour $0C, shifted
 	// right by the fine scroll (1 colour clock per step); playfield is drawn over the logo.
-	uint8_t text[25];
-	for (int i = 0; i < 25; i++) text[i] = rom.scrollerText(scroller.textLo + unsigned(i));
-	static const uint8_t kScrollerColours[4] = {0x0C, 0x0C, 0x0C, 0x0C};
-	drawMode6(screen, layout.scrollerTop, text, 25, cs.scroller, kScrollerColours, 2 + 2 * scroller.fineScroll);
+	uint8_t text[kScrollerChars];
+	for (int i = 0; i < kScrollerChars; i++) text[i] = rom.scrollerText(scroller.textLo + unsigned(i));
+	static const uint8_t kScrollerColours[4] = {kScrollerColour, kScrollerColour, kScrollerColour, kScrollerColour};
+	drawMode6(screen, layout.scrollerTop, text, kScrollerChars, cs.scroller, kScrollerColours, 2 + 2 * scroller.fineScroll);
 }
 
 }  // namespace rr

@@ -125,10 +125,13 @@ impl Scroller {
 fn column_of(hpos: i32) -> i32 {
 	2 * (hpos - 32)
 }
-const BACK_FIRST: usize = 24;
-const BACK_LAST: usize = 359;
-const VIS_FIRST: i32 = 10;
-const VIS_LAST: i32 = 373;
+/// Where the parts of rows 180..239 are, for draw_status_bar() and the GPU's sprites
+/// (river-raid's sprite_render.rs): the panel background spans columns BACK_FIRST..=BACK_LAST,
+/// characters and sprites VIS_FIRST..=VIS_LAST.
+pub const BACK_FIRST: usize = 24;
+pub const BACK_LAST: usize = 359;
+pub const VIS_FIRST: i32 = 10;
+pub const VIS_LAST: i32 = 373;
 
 fn plot(screen: &mut Screen, y: usize, x: i32, w: i32, c: u8) {
 	for i in x..x + w {
@@ -151,16 +154,39 @@ fn draw_mode6(screen: &mut Screen, top: usize, text: &[u8], charset: &[u8; 512],
 	}
 }
 
-struct Layout {
-	panel_bottom: usize,
-	rows: [usize; 3],
-	needle_top: usize,
-	scroller_top: usize,
+/// Rows of the panel and the scrolling line, as the end of the display list ($B77A, NTSC or
+/// PAL variant) places them; the needle's and the logo's sprite rows move with them.
+pub struct StatusLayout {
+	/// grey from PANEL_TOP to here
+	pub panel_bottom: usize,
+	/// mode 6 rows
+	pub rows: [usize; 3],
+	/// first of the needle's 10 rows
+	pub needle_top: usize,
+	/// the scrolling line, and the logo's 7 rows
+	pub scroller_top: usize,
 }
-const PANEL_TOP: usize = 181;
-const NTSC_LAYOUT: Layout = Layout { panel_bottom: 209, rows: [182, 191, 199], needle_top: 0xCC - 8, scroller_top: 211 };
-const PAL_LAYOUT: Layout = Layout { panel_bottom: 219, rows: [186, 198, 206], needle_top: 0xCC + 7 - 8, scroller_top: 223 };
-const NORMAL_LEFT: i32 = 32;
+pub const PANEL_TOP: usize = 181;
+const NTSC_LAYOUT: StatusLayout = StatusLayout { panel_bottom: 209, rows: [182, 191, 199], needle_top: 0xCC - 8, scroller_top: 211 };
+const PAL_LAYOUT: StatusLayout = StatusLayout { panel_bottom: 219, rows: [186, 198, 206], needle_top: 0xCC + 7 - 8, scroller_top: 223 };
+pub fn status_layout(pal: bool) -> &'static StatusLayout {
+	if pal {
+		&PAL_LAYOUT
+	} else {
+		&NTSC_LAYOUT
+	}
+}
+/// normal-width playfield (DMACTL $3E): the panel's left column
+pub const NORMAL_LEFT: i32 = 32;
+/// by bits 7-6 of a code
+pub const PANEL_COLOURS: [u8; 4] = [0x1E, 0x8E, 0x1E, 0x00];
+pub const SCROLLER_COLOUR: u8 = 0x0C;
+/// the scrolling line's characters (wide playfield)
+pub const SCROLLER_CHARS: usize = 25;
+/// The fuel needle's horizontal position (colour clock): $5B / 8 + $5C (B527).
+pub fn needle_position(fuel: u8) -> i32 {
+	fuel as i32 / 8 + 0x5C
+}
 
 /// Draws rows 180..239: the panel, the fuel needle, the logo and the scrolling line.
 #[allow(clippy::too_many_arguments)]
@@ -174,18 +200,17 @@ pub fn draw_status_bar(
 	screen: &mut Screen,
 	pal: bool,
 ) {
-	let layout = if pal { &PAL_LAYOUT } else { &NTSC_LAYOUT };
+	let layout = status_layout(pal);
 	for row in screen.iter_mut().skip(RIVER_TOP + RIVER_ROWS) {
 		row.fill(0);
 	}
 	for row in screen.iter_mut().take(layout.panel_bottom + 1).skip(PANEL_TOP) {
 		row[BACK_FIRST..=BACK_LAST].fill(0x06);
 	}
-	let needle_x = column_of(fuel as i32 / 8 + 0x5C);
+	let needle_x = column_of(needle_position(fuel));
 	for y in layout.needle_top..layout.needle_top + 10 {
 		plot(screen, y, needle_x, 4, 0x1E);
 	}
-	const PANEL_COLOURS: [u8; 4] = [0x1E, 0x8E, 0x1E, 0x00];
 	for r in 0..3 {
 		draw_mode6(screen, layout.rows[r], &panel[r * 20..r * 20 + 20], &cs.panel, &PANEL_COLOURS, NORMAL_LEFT);
 	}
@@ -198,10 +223,10 @@ pub fn draw_status_bar(
 		let p2 = lo(logo_x as i32 + 0x15 - k);
 		plot(screen, y, column_of(p2 as i32), 16, colour);
 	}
-	let mut text = [0u8; 25];
+	let mut text = [0u8; SCROLLER_CHARS];
 	for (i, t) in text.iter_mut().enumerate() {
 		*t = rom.scroller_text(scroller.text_lo as u32 + i as u32);
 	}
-	const SCROLLER_COLOURS: [u8; 4] = [0x0C; 4];
+	const SCROLLER_COLOURS: [u8; 4] = [SCROLLER_COLOUR; 4];
 	draw_mode6(screen, layout.scroller_top, &text, &cs.scroller, &SCROLLER_COLOURS, 2 + 2 * scroller.fine_scroll as i32);
 }

@@ -112,6 +112,8 @@ public:
 		captureSprites_ = sprites;
 	}
 	const host::SpriteRender::Frame &spriteFrame() const { return spriteFrame_; }
+	const host::SpriteRender::Status &status() const { return status_; }
+	void setSound(bool on) { sound_ = on; }
 
 	// One frame (1/60 s, 1/50 s on PAL) of the machine.
 	void frame(const rr::Input &input) {
@@ -122,7 +124,7 @@ public:
 			// line moves (from frame 11, 9 on PAL)
 			powerOnLogo_ = powerOnScroller_.logoX;
 			if (frame_ >= rr::Game::scrollerStartFrame(pal_)) powerOnScroller_.step(true);
-			rr::drawStatusBar(rom_, charsets_, powerOnPanel_, 0xFF, powerOnScroller_, powerOnLogo_, screen_, pal_);
+			statusBar(powerOnPanel_, 0xFF, powerOnScroller_, powerOnLogo_);
 		} else {
 			if (frame_ == gameStart) {
 				game_.startAttract(pal_);
@@ -138,13 +140,15 @@ public:
 			if (out.screenOff) {
 				std::memset(screen_, 0, sizeof screen_);   // screen off after a long time unused
 				spriteFrame_.valid = false;
+				status_.valid = false;
 			} else {
-				rr::drawStatusBar(rom_, charsets_, out.panel.chars, out.fuel, out.scroller, out.logoX, screen_, pal_);
+				statusBar(out.panel.chars, out.fuel, out.scroller, out.logoX);
 			}
 		}
 		random_.nextFrame();
 		// sound: the registers the VBI set at the end of the previous frame play for one frame
-		pokey_.run(tv_.cyclesPerFrame(), audio_);
+		// (none made with -nosound)
+		if (sound_) pokey_.run(tv_.cyclesPerFrame(), audio_);
 		for (int c = 0; c < 4; c++) {
 			pokey_.write(2 * c, game_.pokey().audf[c]);
 			pokey_.write(2 * c + 1, game_.pokey().audc[c]);
@@ -172,6 +176,7 @@ public:
 		powerOnLogo_ = saved_->powerOnLogo;
 		frame_ = saved_->frame;
 		spriteFrame_.valid = false;   // (drawn again by the next frame)
+		status_.valid = false;
 		return true;
 	}
 
@@ -190,6 +195,14 @@ private:
 	uint8_t screen_[rr::kScreenHeight][rr::kScreenWidth];
 	host::SpriteRender sprites_;   // (its capture() only: the textures are main's)
 	host::SpriteRender::Frame spriteFrame_;
+	host::SpriteRender::Status status_;   // what drawStatusBar() draws, for the GPU's sprites
+	bool sound_ = true;
+
+	// The rows below the river: into the screen buffer, and/or captured for the GPU's sprites.
+	void statusBar(const uint8_t panel[rr::kPanelBytes], uint8_t fuel, const rr::Scroller &scroller, uint8_t logoX) {
+		if (drawPixels_) rr::drawStatusBar(rom_, charsets_, panel, fuel, scroller, logoX, screen_, pal_);
+		if (captureSprites_) host::SpriteRender::capture(charsets_, panel, fuel, scroller, logoX, pal_, status_);
+	}
 	bool drawPixels_ = true, captureSprites_ = false;
 	std::vector<int16_t> audio_;
 	struct Saved {
@@ -322,7 +335,7 @@ int main(int argc, char **argv) {
 	rr::PaletteModel paletteModel = rr::PaletteModel::Altirra;   // V switches
 	const char *osPath = nullptr;
 	bool showStats = false;            // -stats: renderer, frame rate and timings once a second
-	bool sound = true;                 // -nosound: no sound output (to measure its cost)
+	bool sound = true;                 // -nosound: no sound made at all (to measure its cost)
 	bool gpu = true;                   // -render buffer|sprites: the river area by the GPU's sprites (the default) or into the pixels (G switches)
 	long checkRender = 0;              // testing: -check_render N[:start@F]: both ways for N frames, compared
 	std::string checkScript;
@@ -448,24 +461,26 @@ int main(int argc, char **argv) {
 
 	std::optional<Atari> atari;   // (made again for the other machine)
 	atari.emplace(rom, osFont, pal, seed);
+	atari->setSound(sound && !shotPath);
 	atari->setRiver(riverSeed, startBridge);
 	atari->setRender(!gpu || checkRender, gpu || checkRender);
 	host::SpriteRender spriteRender(rom);   // the GPU's textures (render "sprites")
 	// The picture: the screen buffer into the host's pixels; with the sprites, the river area
-	// put together by the GPU over them (the rest, the panel and the scrolling line, the pixels')
+	// put together by the GPU instead, the pixels not needed (both for the checks)
 	auto showPicture = [&]() {
-		uint32_t *pixels = window.pixels();
-		const auto *scr = atari->screen();
-		for (int y = 0; y < kViewHeight; y++)
-			for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[scr[kViewTop + y][kViewLeft + x]];
+		if (!gpu || checkRender) {
+			uint32_t *pixels = window.pixels();
+			const auto *scr = atari->screen();
+			for (int y = 0; y < kViewHeight; y++)
+				for (int x = 0; x < kViewWidth; x++) pixels[y * kViewWidth + x] = palette[scr[kViewTop + y][kViewLeft + x]];
+		}
 		if (!gpu && !checkRender) return;
 		if (!window.beginLayers(palette[0])) {
 			gpu = false;   // no render targets here
 			atari->setRender(true, false);
 			return;
 		}
-		spriteRender.draw(window, atari->spriteFrame(), palette, kViewLeft);
-		window.layerPixels(rr::kRiverTop + rr::kRiverRows, kViewHeight - rr::kRiverTop - rr::kRiverRows);
+		spriteRender.draw(window, atari->spriteFrame(), atari->status(), palette, kViewLeft);
 		window.endLayers();
 	};
 	double pending = 0;   // original frames still to run
@@ -552,6 +567,7 @@ int main(int argc, char **argv) {
 		showBorder();
 		window.setRefreshRate(fullscreenRate());
 		atari.emplace(rom, osFont, pal, seed);
+		atari->setSound(sound && !shotPath);
 		atari->setRiver(riverSeed, startBridge);
 		atari->setRender(!gpu, gpu);
 		pending = 0;
