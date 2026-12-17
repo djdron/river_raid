@@ -879,7 +879,7 @@ fn main() {
 		// The pace of the game's own (pace_for): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
 		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
-		let pace = pace_for(refresh_rate(canvas.window()), tv.frame_rate());
+		let pace = pace_for(vsync.refresh_rate(refresh_rate(canvas.window())), tv.frame_rate());
 		let vsync_paced = vsync.paced(&pace);
 		let moving = if paused || shot_path.is_some() { 0.0 } else { v };
 		if !vsync_paced && shot_path.is_none() && moving == 0.0 {
@@ -973,7 +973,7 @@ fn main() {
 		draw(&mut canvas, &creator, &mut texture, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		canvas.present();
 		let present = t.elapsed();
-		let refresh = refresh_rate(canvas.window());
+		let refresh = vsync.refresh_rate(refresh_rate(canvas.window()));
 		vsync.drawn(present, refresh);
 		stat_pictures += 1;
 		stat_present += present;

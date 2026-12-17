@@ -716,7 +716,7 @@ int main(int argc, char **argv) {
 		// The pace of the game's own (host::paceFor): on a display whose rate is a multiple of the
 		// Atari's, that rate divided by the multiple, so at x1 every frame stays on screen the same
 		// number of refreshes, and the refreshes pace the loop where drawing waits for them.
-		const host::Pace pace = host::paceFor(window.refreshRate(), tv.frameRate());
+		const host::Pace pace = host::paceFor(vsync.refreshRate(window.refreshRate()), tv.frameRate());
 		const bool vsyncPaced = vsync.paced(pace, now);
 		const double speed = paused || shotPath ? 0 : kSpeeds[speedIndex];
 		if (!vsyncPaced && !shotPath && speed == 0) {
@@ -787,7 +787,7 @@ int main(int argc, char **argv) {
 		if (shotPath) running = false;
 		const uint64_t t1 = host::Host::ticksNs();
 		window.present();
-		const double refresh = window.refreshRate();
+		const double refresh = vsync.refreshRate(window.refreshRate());
 		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
 		vsync.drawn(presentNs, refresh, host::Host::ticksNs());
 		statPictures++;

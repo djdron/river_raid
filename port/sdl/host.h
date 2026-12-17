@@ -148,13 +148,15 @@ inline Pace paceFor(double refreshRate, double frameRate) {
 // screen) or when the next buffer to draw into is taken (Metal, whose present() returns at once).
 // drawn() is told how long drawing and presenting a picture took: if 8 pictures in a row took
 // less than a quarter of a refresh, nothing waits, and the loop is paced by the clock again,
-// trying vsync anew every 2 seconds (after going full screen, say).
+// trying vsync anew every 2 seconds (after going full screen, say). While the refreshes pace it,
+// refreshRate() gives their rate as measured where it is not the one the system reports.
 class VsyncPacing {
 public:
 	bool paced(const Pace &pace, uint64_t nowNs) {
 		if (!works_ && nowNs >= retryAtNs_) {
 			works_ = true;
 			quick_ = 0;
+			samples_ = 0;
 		}
 		return pace.refreshesPerFrame && works_;
 	}
@@ -164,11 +166,29 @@ public:
 			works_ = false;
 			retryAtNs_ = nowNs + 2000000000ull;
 		}
+		// the time from picture to picture while the refreshes pace the loop: one refresh each
+		const double period = double(nowNs - lastNs_) / 1e9;
+		if (works_ && lastNs_ && period > 0.002 && period < 0.05 && (samples_ == 0 || period < 1.5 * period_)) {
+			period_ = samples_ == 0 ? period : period_ + (period - period_) * 0.05;
+			samples_++;
+		}
+		if (!works_) samples_ = 0;
+		lastNs_ = nowNs;
+	}
+	// The display's rate as the refreshes come: where they come at another rate than the system
+	// says (a ProMotion display at 120 Hz while it reports 60, say), the measured one.
+	double refreshRate(double reported) const {
+		if (!works_ || samples_ < 60) return reported;
+		const double measured = 1 / period_;
+		return std::abs(measured - reported) > reported * 0.05 ? measured : reported;
 	}
 private:
 	bool works_ = true;
 	int quick_ = 0;
 	uint64_t retryAtNs_ = 0;
+	uint64_t lastNs_ = 0;
+	double period_ = 0;
+	long samples_ = 0;
 };
 
 

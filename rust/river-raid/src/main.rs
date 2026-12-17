@@ -688,7 +688,7 @@ fn main() {
 		let now = Instant::now();
 		let dt = (now - last).as_secs_f64().min(0.1);
 		last = now;
-		let display = refresh_rate(canvas.window());
+		let display = vsync.refresh_rate(refresh_rate(canvas.window()));
 		let pace = pace_for(display, tv.frame_rate());
 		pending += dt * pace.rate;
 		let vsync_paced = vsync.paced(&pace);
@@ -746,7 +746,7 @@ fn main() {
 			let sec = (now - stats_since).as_secs_f64();
 			let per = stats.pictures.max(1) as f64;
 			eprintln!(
-				"{}; {:.1} frames/s, {:.1} pictures/s; emulation {:.2} ms, drawing (incl. vsync wait) {:.2} ms per picture; sound queued {:.0} ms",
+				"display {display:.2} Hz, {}; {:.1} frames/s, {:.1} pictures/s; emulation {:.2} ms, drawing (incl. vsync wait) {:.2} ms per picture; sound queued {:.0} ms",
 				if vsync_paced { "paced by the refreshes" } else { "paced by the clock" },
 				stats.frames as f64 / sec,
 				stats.pictures as f64 / sec,

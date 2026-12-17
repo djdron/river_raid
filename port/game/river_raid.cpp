@@ -535,7 +535,7 @@ int main(int argc, char **argv) {
 		last = now;
 		bool vsyncPaced = false;
 		if (!shotPath) {
-			const host::Pace pace = host::paceFor(displayRate(), tv.frameRate());
+			const host::Pace pace = host::paceFor(vsync.refreshRate(displayRate()), tv.frameRate());
 			pending += dt * pace.rate;
 			vsyncPaced = vsync.paced(pace, now);
 			if (vsyncPaced) {
@@ -573,7 +573,7 @@ int main(int argc, char **argv) {
 			const double target = kSampleRate * 0.05;
 			const double queued = double(window.queuedSound());
 			const double correction = 1 + 0.005 * std::clamp((target - queued) / target, -1.0, 1.0);
-			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(displayRate(), tv.frameRate()).rate * correction);
+			atari->setSoundRate(kSampleRate * tv.frameRate() / host::paceFor(vsync.refreshRate(displayRate()), tv.frameRate()).rate * correction);
 		}
 		samples.clear();
 
@@ -597,8 +597,8 @@ int main(int argc, char **argv) {
 		stats.pictures++;
 		if (showStats && now - stats.since >= 1000000000) {
 			const double sec = double(now - stats.since) / 1e9;
-			std::fprintf(stderr, "%s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
-				vsyncPaced ? "paced by the refreshes" : "paced by the clock",
+			std::fprintf(stderr, "display %.2f Hz, %s; %.1f frames/s, %.1f pictures/s; emulation %.2f ms, drawing (incl. vsync wait) %.2f ms per picture; sound queued %.0f ms\n",
+				vsync.refreshRate(displayRate()), vsyncPaced ? "paced by the refreshes" : "paced by the clock",
 				stats.frames / sec, stats.pictures / sec, stats.emulation / 1e6 / std::max(1L, stats.pictures),
 				stats.present / 1e6 / std::max(1L, stats.pictures), 1000.0 * double(window.queuedSound()) / kSampleRate);
 			stats = Stats();

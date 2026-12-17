@@ -178,15 +178,20 @@ pub fn pace_for(refresh_rate: f64, frame_rate: f64) -> Pace {
 /// present() returns at once). drawn() is told how long drawing and presenting a picture took:
 /// if 8 pictures in a row took less than a quarter of a refresh, nothing waits, and the loop is
 /// paced by the clock again, trying vsync anew every 2 seconds (after going full screen, say).
+/// While the refreshes pace it, refresh_rate() gives their rate as measured where it is not the
+/// one the system reports.
 pub struct VsyncPacing {
 	works: bool,
 	quick: u32,
 	retry_at: std::time::Instant,
+	last: Option<std::time::Instant>,
+	period: f64,
+	samples: u64,
 }
 
 impl Default for VsyncPacing {
 	fn default() -> Self {
-		VsyncPacing { works: true, quick: 0, retry_at: std::time::Instant::now() }
+		VsyncPacing { works: true, quick: 0, retry_at: std::time::Instant::now(), last: None, period: 0.0, samples: 0 }
 	}
 }
 
@@ -195,18 +200,45 @@ impl VsyncPacing {
 		if !self.works && std::time::Instant::now() >= self.retry_at {
 			self.works = true;
 			self.quick = 0;
+			self.samples = 0;
 		}
 		pace.refreshes_per_frame > 0 && self.works
 	}
 	pub fn drawn(&mut self, took: std::time::Duration, refresh_rate: f64) {
+		let now = std::time::Instant::now();
 		if refresh_rate > 0.0 && took.as_secs_f64() > 0.25 / refresh_rate {
 			self.quick = 0;
 		} else if self.works {
 			self.quick += 1;
 			if self.quick >= 8 {
 				self.works = false;
-				self.retry_at = std::time::Instant::now() + std::time::Duration::from_secs(2);
+				self.retry_at = now + std::time::Duration::from_secs(2);
 			}
+		}
+		// the time from picture to picture while the refreshes pace the loop: one refresh each
+		if let Some(last) = self.last {
+			let period = (now - last).as_secs_f64();
+			if self.works && period > 0.002 && period < 0.05 && (self.samples == 0 || period < 1.5 * self.period) {
+				self.period = if self.samples == 0 { period } else { self.period + (period - self.period) * 0.05 };
+				self.samples += 1;
+			}
+		}
+		if !self.works {
+			self.samples = 0;
+		}
+		self.last = Some(now);
+	}
+	/// The display's rate as the refreshes come: where they come at another rate than the system
+	/// says (a ProMotion display at 120 Hz while it reports 60, say), the measured one.
+	pub fn refresh_rate(&self, reported: f64) -> f64 {
+		if !self.works || self.samples < 60 {
+			return reported;
+		}
+		let measured = 1.0 / self.period;
+		if (measured - reported).abs() > reported * 0.05 {
+			measured
+		} else {
+			reported
 		}
 	}
 }
