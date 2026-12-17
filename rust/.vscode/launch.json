@@ -1,0 +1,19 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "river_raid",
+            "type": "lldb",
+            "request": "launch",
+            "program": "${workspaceFolder}/target/debug/river_raid",
+            "args": ["-stats"],
+            "cwd": "${workspaceFolder}",
+            "preLaunchTask": "build debug",
+            "windows": {
+                "type": "cppvsdbg",
+                "program": "${workspaceFolder}/target/debug/river_raid.exe",
+                "console": "integratedTerminal"
+            }
+        }
+    ]
+}
