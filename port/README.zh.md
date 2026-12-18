@@ -37,12 +37,12 @@ river_raid [rom] [选项]
 | `-palette altirra\|atari800` | 颜色模型：`altirra`（默认）或 `atari800`（中间色调更暗）。游戏中按 V 切换 |
 | `-border` | 像模拟器那样显示带黑色边框的整帧（384×240，两侧各去掉 10 列）。默认窗口只显示游戏画面和完整的滚动字幕，364×200 (`-pal`: 364×213)，因此全屏时画面大约大 20%，窗口则相应地矮一些。游戏中按 O 切换 |
 | `-filter sharp\|nearest\|linear` | 画面如何缩放到窗口或屏幕：`sharp`（默认）先以整数倍、清晰的像素放大，再平滑缩放到最终尺寸，因此保持清晰且每个像素一样大；`nearest` 是简单的方块，但在非整数倍缩放时（横向总是如此，因为 Atari 的像素不是正方形）有些列会宽出一个屏幕像素；`linear` 平滑但模糊。游戏中按 L 切换 |
-| `-render sprites\|buffer` | 河流区域怎样绘制：`sprites`（默认）在 GPU 上用纹理拼出来，就像 ZX Spectrum Next 和 TS-Conf 移植版用硬件精灵画物体那样：河流的各行放在一张环形纹理里，每行只画一次，每个物体、飞机、坦克和它的炮弹都是小纹理（`sdl/sprite_render.cpp`）；`buffer` 逐像素画进画面。两种方式画面完全相同；`-stats` 显示当前用的是哪一种。游戏中按 G 切换 |
+| `-render sprites\|buffer` | 画面怎样绘制：`sprites`（默认）在 GPU 上用纹理拼出来，就像 ZX Spectrum Next 和 TS-Conf 移植版用硬件精灵画物体那样：河流的各行放在一张环形纹理里，每行只画一次；每个物体、飞机、坦克和它的炮弹都是小纹理；仪表板的灰底、油量指针和徽标是填充矩形；仪表板的字符和滚动字幕是纹理，只在有字符改变时重画，字幕按其精细滚动位置显示（`sdl/sprite_render.cpp`）。`buffer` 像原版一样把一切逐像素画进屏幕缓冲区。两种方式画面完全相同；用 `sprites` 时根本不绘制屏幕缓冲区，所以模拟耗时更少（`-stats` 显示当前用的是哪一种）。游戏中按 G 切换 |
 | `-renderer NAME` | SDL 的渲染驱动：`direct3d11`、`direct3d12`、`vulkan`、`opengl`、`metal`、`gpu`、`software`…（否则由 SDL 选择；`-stats` 显示正在使用的驱动）。在有两块显卡的电脑上，`direct3d11`（Windows 上的默认）使用 Windows 列表中的第一块，通常是集成显卡，而 `direct3d12` 和 `gpu` 请求高性能显卡：集成显卡驱动较旧时有用 |
 | `-fullscreen` | 启动时即全屏（F 切换；配合 `-fullscreen_exclusive` 时使用其模式） |
 | `-fullscreen_exclusive` | 全屏（F）把显示器切换到独占模式：桌面的分辨率，60 Hz，`-pal` 时 50 Hz，或其倍数（120、100……）中最接近桌面刷新率的那个（P 切换机器时一起切换），游戏随之与显示器同步；显示器都没有时，全屏仍是原样的桌面。退出全屏后恢复桌面的模式。Wayland 下无效：它不允许程序更改显示器的模式 |
 | `-stats` | 输出渲染器和屏幕刷新率，然后每秒输出：由什么决定游戏节奏（屏幕刷新或时钟）、每秒帧数和画面数、模拟和绘制所用时间（含等待 vsync）以及声音队列 |
-| `-nosound` | 无声音 |
+| `-nosound` | 无声音：完全不运行声音芯片（也可用来测量它的开销；`-stats`） |
 
 窗口标题显示当前的机器（PAL 或 NTSC）、颜色和缩放方式。在 60 Hz（或 120 Hz……）的屏幕上，游戏正好以屏幕的刷新率运行（60 帧/秒，而不是 Atari 的 59.92），以便每帧在屏幕上停留同样长的时间；在其他屏幕上则以 Atari 的速率运行。在绘制画面需要等待屏幕刷新的场合（Windows 全屏；Mac 上窗口中也是如此，Metal 在取下一个缓冲区时等待，而不是在 present() 中），由屏幕刷新决定节奏：帧随已过去的完整刷新次数前进，因此中间多出的画面只是再次显示同一帧；其他情况下由时钟决定节奏，每帧在到时间时只绘制一次。
 
@@ -244,7 +244,7 @@ port/build/sound_check rom/River_Raid.rom out/vbi.bin out/pokey.log out/random.l
 port/build/sound_render out/pokey.log port.wav
 ```
 
-两种绘制河流区域的方式（`-render`）逐像素比较：`river_raid -check_render N[:start@F]` 运行 N 帧（带 `start@F` 时，在第 F 帧开始一局，按住上和开火飞行），`river_view -check_render N` 显示 N 帧演示模式（每第 97 帧回看过去的某一时刻）；每帧都用两种方式绘制，打印出不同的帧，只要有不同，退出码就是 1。每次 3000–15 000 帧的运行中差异为 0：NTSC 和 PAL、两种颜色模型、`-bridge 60`、其他河流；Rust 程序也一样。
+两种绘制河流区域的方式（`-render`）逐像素比较：`river_raid -check_render N[:start@F]` 运行 N 帧（带 `start@F` 时，在第 F 帧开始一局，按住上和开火飞行），`river_view -check_render N` 显示 N 帧演示模式（每第 97 帧回看过去的某一时刻）；每帧都用两种方式绘制，打印出不同的帧，只要有不同，退出码就是 1。每次 3000–15 000 帧的运行中差异为 0：NTSC 和 PAL、两种颜色模型、`-bridge 60`、其他河流；Rust 程序也一样。比较的是整幅画面，包括仪表板、滚动字幕和开机画面。
 
 ## 尚未完成
 - 开机本身（A000–A17C：演示模式之前的前 38 帧）画成空屏幕；`Game::powerOn` 还不精确。
