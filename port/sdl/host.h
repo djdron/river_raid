@@ -164,9 +164,12 @@ public:
 	// The picture put together on the GPU instead (render "sprites", sdl/sprite_render.h): ARGB
 	// textures drawn into a target of the picture's size, which present() and savePicture()
 	// then show as they show pixels(). Coordinates are the picture's pixels.
-	int makeTexture(int w, int h, bool opaque);   // -1 if it cannot be made
+	// (inParts: updated in parts while in use, kept streaming: SDL's software renderer keeps a
+	// static texture with alpha run-length encoded, and an update of a part of it loses the rest)
+	int makeTexture(int w, int h, bool opaque, bool inParts = false);   // -1 if it cannot be made
 	// Rows y .. y + h - 1 of texture `id` from `argb` (w pixels a row, one row after another).
 	void setTexture(int id, int y, int h, const uint32_t *argb);
+	void setTextureRect(int id, int x, int y, int w, int h, const uint32_t *argb);   // a rectangle of it
 	// A texture of 8-bit colour indices (opaque, scaled blocky), coloured through a palette of
 	// its own on the GPU: a palette change recolours it without drawing it again (as a colour
 	// register on the Atari). -1 if the renderer cannot (SDL2, SDL before 3.4).

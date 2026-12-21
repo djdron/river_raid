@@ -474,9 +474,9 @@ void Host::present() {
 	SDL_RenderPresent(impl_->renderer);
 }
 
-int Host::makeTexture(int w, int h, bool opaque) {
+int Host::makeTexture(int w, int h, bool opaque, bool inParts) {
 	Impl &m = *impl_;
-	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_ARGB8888, inParts ? SDL_TEXTUREACCESS_STREAMING : SDL_TEXTUREACCESS_STATIC, w, h);
 	if (!t) return -1;
 	SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
 	SDL_SetTextureBlendMode(t, opaque ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
@@ -492,7 +492,14 @@ void Host::setTexture(int id, int y, int h, const uint32_t *argb) {
 	SDL_UpdateTexture(t, &rect, argb, int(w) * int(sizeof(uint32_t)));
 }
 
+void Host::setTextureRect(int id, int x, int y, int w, int h, const uint32_t *argb) {
+	const SDL_Rect rect{x, y, w, h};
+	SDL_UpdateTexture(impl_->layerTextures[size_t(id)], &rect, argb, w * int(sizeof(uint32_t)));
+}
+
 int Host::makeIndexedTexture(int w, int h, bool opaque) {
+	// (testing: RR_NO_PALETTE set, the way without palette textures, as on SDL2)
+	if (SDL_getenv("RR_NO_PALETTE")) return -1;
 #if SDL_VERSION_ATLEAST(3, 4, 0)
 	Impl &m = *impl_;
 	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STATIC, w, h);

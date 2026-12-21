@@ -122,13 +122,17 @@ private:
 		bool white;
 	};
 	std::map<std::tuple<uint16_t, uint16_t, int, bool>, Picture> pictures_;
-	// The objects' pictures where SDL has palette textures (3.4): one atlas of colour indices,
-	// each picture in a column 18 wide, top down, a column after another (all made again when
-	// it is full), with a border of its own edge's pixels around it (a picture clipped at the
-	// river's edges samples its own edge there, as a texture of its own would); index 0 transparent, from 1 the Atari colours as they come, the atlas's
-	// palette giving them, so another palette changes only it. Elsewhere a texture a picture.
+	// The objects' pictures: one atlas, of colour indices where SDL has palette textures (3.4),
+	// elsewhere of the colours themselves, drawn again from the indices kept here for another
+	// palette. Each picture in a column 18 wide, top down, a column after another (all made
+	// again when it is full), with a border of its own edge's pixels around it (a picture
+	// clipped at the river's edges samples its own edge there, as a texture of its own would);
+	// index 0 transparent, from 1 the Atari colours as they come.
 	int objAtlas_ = -1;
 	bool objAtlasTried_ = false;
+	bool objIndexed_ = false;
+	std::vector<uint8_t> objIndices_;       // the atlas's indices (both ways)
+	uint32_t objDrawnHash_ = 0;             // the palette the colours' atlas was drawn in
 	std::map<std::tuple<uint16_t, uint16_t, int>, std::pair<int, int>> objPlaces_;   // (shapes, colours, rows): x, y
 	int objX_ = 0, objY_ = 0;
 	uint8_t objIndex_[256] = {};            // an Atari colour's index, 0: none yet
@@ -138,7 +142,9 @@ private:
 	bool objPaletteSet_ = false;
 	std::vector<uint8_t> objScratch_;
 	// the place of an object's picture in the atlas (made there the first time), or false
-	bool objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, int &x, int &y);
+	bool objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, const uint32_t palette[256], int &x, int &y);
+	// a rectangle of the atlas's indices into the colours' atlas
+	void objectColours(Host &host, int x, int y, int w, int h, const uint32_t palette[256]);
 	std::vector<uint32_t> scratch_;
 	// The atlas of the characters' shapes: the panel's and the scrolling line's character sets'
 	// shapes, each shape once (the same letters in both sets, at other codes), 16 x 8 each, 64 in

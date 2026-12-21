@@ -105,19 +105,6 @@ void SpriteRender::ensurePalette(Host &host, const uint32_t palette[256]) {
 		ringValid_.assign(kRing, false);
 	}
 	if (!indexed_) std::fill(ringValid_.begin(), ringValid_.end(), false);   // (indices: only the palette changes)
-	// the objects' pictures carry their colours: made again
-	for (auto &[key, p] : pictures_) {
-		if (p.white) continue;
-		scratch_.assign(size_t(16 * p.rows), 0);
-		for (int r = 0; r < p.rows; r++) {
-			const int i = p.rows - 1 - r;   // kept bottom up
-			const uint8_t bits = rom_.at(uint16_t(p.shapes + i));
-			const uint32_t c = 0xFF000000u | palette[rom_.at(uint16_t(p.colours + i))];
-			for (int b = 0; b < 8; b++)
-				if (bits & (0x80 >> b)) scratch_[size_t(16 * r + 2 * b)] = scratch_[size_t(16 * r + 2 * b + 1)] = c;
-		}
-		host.setTexture(p.texture, 0, p.rows, scratch_.data());
-	}
 }
 
 // A picture of a shape: `rows` rows of 8 dots, 2 pixels a dot; white (coloured by the
@@ -142,7 +129,17 @@ int SpriteRender::picture(Host &host, uint16_t shapes, uint16_t colours, int row
 	return t;
 }
 
-bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, int &x, int &y) {
+void SpriteRender::objectColours(Host &host, int x, int y, int w, int h, const uint32_t palette[256]) {
+	scratch_.resize(size_t(w * h));
+	for (int r = 0; r < h; r++)
+		for (int c = 0; c < w; c++) {
+			const uint8_t i = objIndices_[size_t((y + r) * kObjAtlasWidth + x + c)];
+			scratch_[size_t(r * w + c)] = i ? 0xFF000000u | palette[objColour_[i]] : 0;
+		}
+	host.setTextureRect(objAtlas_, x, y, w, h, scratch_.data());
+}
+
+bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, const uint32_t palette[256], int &x, int &y) {
 	const auto key = std::make_tuple(shapes, colours, rows);
 	const auto it = objPlaces_.find(key);
 	if (it != objPlaces_.end()) {
@@ -164,6 +161,7 @@ bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, in
 	}
 	if (objCount_ + needed > 256) fits = false;
 	if (!fits) {
+		std::fill(objIndices_.begin(), objIndices_.end(), uint8_t(0));
 		objPlaces_.clear();
 		objX_ = objY_ = 0;
 		std::fill(std::begin(objIndex_), std::end(objIndex_), uint8_t(0));
@@ -188,7 +186,10 @@ bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, in
 	}
 	std::memcpy(&objScratch_[0], &objScratch_[size_t(w)], size_t(w));
 	std::memcpy(&objScratch_[size_t(w * (h - 1))], &objScratch_[size_t(w * (h - 2))], size_t(w));
-	host.setIndexedTexture(objAtlas_, objX_, objY_, w, h, objScratch_.data());
+	for (int r = 0; r < h; r++)
+		std::memcpy(&objIndices_[size_t((objY_ + r) * kObjAtlasWidth + objX_)], &objScratch_[size_t(r * w)], size_t(w));
+	if (objIndexed_) host.setIndexedTexture(objAtlas_, objX_, objY_, w, h, objScratch_.data());
+	else objectColours(host, objX_, objY_, w, h, palette);
 	x = objX_ + 1;
 	y = objY_ + 1;
 	objPlaces_.emplace(key, std::make_pair(x, y));
@@ -371,6 +372,9 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 	if (!objAtlasTried_) {
 		objAtlasTried_ = true;
 		objAtlas_ = host.makeIndexedTexture(kObjAtlasWidth, kObjAtlasHeight, false);
+		objIndexed_ = objAtlas_ >= 0;
+		if (!objIndexed_) objAtlas_ = host.makeTexture(kObjAtlasWidth, kObjAtlasHeight, false, true);
+		objIndices_.assign(size_t(kObjAtlasWidth) * kObjAtlasHeight, 0);
 	}
 	if (objAtlas_ >= 0) {
 		// the pictures placed (new colours given indices) and the palette set first, then drawn
@@ -378,14 +382,19 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		for (size_t n = 0; n < f.objects.size(); n++) {
 			const Frame::Object &o = f.objects[n];
 			int x, y;
-			if (objectPlace(host, o.shapes, o.colours, o.height + 1, x, y)) places[n] = {x, y};
+			if (objectPlace(host, o.shapes, o.colours, o.height + 1, palette, x, y)) places[n] = {x, y};
 		}
-		uint32_t argb[256] = {};   // index 0: transparent
-		for (int i = 1; i < objCount_; i++) argb[i] = 0xFF000000u | palette[objColour_[i]];
-		if (!objPaletteSet_ || std::memcmp(argb, objPalette_, sizeof argb)) {
-			host.setTexturePalette(objAtlas_, argb);
-			std::memcpy(objPalette_, argb, sizeof argb);
-			objPaletteSet_ = true;
+		if (objIndexed_) {
+			uint32_t argb[256] = {};   // index 0: transparent
+			for (int i = 1; i < objCount_; i++) argb[i] = 0xFF000000u | palette[objColour_[i]];
+			if (!objPaletteSet_ || std::memcmp(argb, objPalette_, sizeof argb)) {
+				host.setTexturePalette(objAtlas_, argb);
+				std::memcpy(objPalette_, argb, sizeof argb);
+				objPaletteSet_ = true;
+			}
+		} else if (objDrawnHash_ != paletteHash_) {   // another palette: the colours drawn again
+			objectColours(host, 0, 0, kObjAtlasWidth, kObjAtlasHeight, palette);
+			objDrawnHash_ = paletteHash_;
 		}
 		for (size_t n = 0; n < f.objects.size(); n++) {
 			const Frame::Object &o = f.objects[n];
@@ -394,14 +403,6 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 			host.layerTexture(objAtlas_, places[n].first, places[n].second, 16, rows, 2 * (o.x - 32) - viewLeft, o.top - 8,
 					16 * dotWidth(o.size), rows);
 		}
-	}
-	for (const Frame::Object &o : f.objects) {
-		if (objAtlas_ >= 0) break;
-		const int rows = o.height + 1;
-		const int t = picture(host, o.shapes, o.colours, rows, false, palette);
-		if (t < 0) continue;
-		const int w = dotWidth(o.size);
-		host.layerTexture(t, 0, 0, 16, rows, 2 * (o.x - 32) - viewLeft, o.top - 8, 16 * w, rows);
 	}
 	if (!f.spritesShown) return;
 	const auto white = [&](uint16_t shape, int rows, uint8_t x, int line, uint8_t colour) {

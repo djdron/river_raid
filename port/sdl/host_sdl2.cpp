@@ -456,9 +456,9 @@ void Host::present() {
 	SDL_RenderPresent(impl_->renderer);
 }
 
-int Host::makeTexture(int w, int h, bool opaque) {
+int Host::makeTexture(int w, int h, bool opaque, bool inParts) {
 	Impl &m = *impl_;
-	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_ARGB8888, inParts ? SDL_TEXTUREACCESS_STREAMING : SDL_TEXTUREACCESS_STATIC, w, h);
 	if (!t) return -1;
 	SDL_SetTextureScaleMode(t, SDL_ScaleModeNearest);
 	SDL_SetTextureBlendMode(t, opaque ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
@@ -472,6 +472,11 @@ void Host::setTexture(int id, int y, int h, const uint32_t *argb) {
 	SDL_QueryTexture(t, nullptr, nullptr, &w, &th);
 	const SDL_Rect rect{0, y, w, h};
 	SDL_UpdateTexture(t, &rect, argb, w * int(sizeof(uint32_t)));
+}
+
+void Host::setTextureRect(int id, int x, int y, int w, int h, const uint32_t *argb) {
+	const SDL_Rect rect{x, y, w, h};
+	SDL_UpdateTexture(impl_->layerTextures[size_t(id)], &rect, argb, w * int(sizeof(uint32_t)));
 }
 
 int Host::makeIndexedTexture(int, int, bool) { return -1; }   // (SDL2 has no palette textures)
