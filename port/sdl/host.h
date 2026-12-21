@@ -118,7 +118,7 @@ public:
 	// software...), before open(): SDL's own choice otherwise. On a machine with two GPUs,
 	// direct3d12 and gpu ask Windows for the high-performance one; direct3d11 takes the first.
 	static void preferRenderer(const char *name);
-	// How long open()'s steps took, for -stats: "SDL_Init N ms, the window and the renderer N ms...".
+	// How long open()'s steps took, for -stats: "SDL_Init N ms, the window N ms, the renderer N ms...".
 	std::string openTimes() const;
 	bool open(const char *title, int width, int height, double pixelAspect, int scale, int sampleRate);
 	const std::string &error() const;

@@ -547,10 +547,11 @@ fn main() {
 		.high_pixel_density()
 		.build()
 		.unwrap_or_else(|e| fail("River Raid", &e.to_string()));
+	startup.step("the window");
 	// (a renderer that cannot be opened, as vulkan on macOS without MoltenVK: an error, as in C++)
 	let mut canvas =
 		sdl3::render::create_renderer(window, None).unwrap_or_else(|e| fail("River Raid", &format!("SDL_CreateRenderer: {e}")));
-	startup.step("the window and the renderer");
+	startup.step("the renderer");
 	// present() waits for the display's refresh where it can (in full screen, mostly)
 	let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
 	// the full screen's rate: with -fullscreen_exclusive 60 Hz (PAL: 50) or a multiple

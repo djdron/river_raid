@@ -273,12 +273,20 @@ bool Host::open(const char *title, int width, int height, double pixelAspect, in
 	// High pixel density: on macOS (and Wayland) the window gets the display's native pixels, not
 	// its size in points scaled up by the system; on Windows (and X11) the window's size is in
 	// pixels already, SDL making the program DPI aware. draw() scales to the output size in pixels.
-	if (!SDL_CreateWindowAndRenderer(title, int(h.viewW * s * pixelAspect + 0.5), int(h.viewH * s + 0.5),
-			SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &h.window, &h.renderer)) {
-		h.error = std::string("SDL_CreateWindowAndRenderer: ") + SDL_GetError();
+	// (the window and the renderer made apart, their times apart: -stats)
+	h.window = SDL_CreateWindow(title, int(h.viewW * s * pixelAspect + 0.5), int(h.viewH * s + 0.5),
+			SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+	if (!h.window) {
+		h.error = std::string("SDL_CreateWindow: ") + SDL_GetError();
 		return false;
 	}
-	step("the window and the renderer");
+	step("the window");
+	h.renderer = SDL_CreateRenderer(h.window, nullptr);
+	if (!h.renderer) {
+		h.error = std::string("SDL_CreateRenderer: ") + SDL_GetError();
+		return false;
+	}
+	step("the renderer");
 #ifdef SDL_PLATFORM_WINRT
 	h.fitHeight();   // UWP opens the window in the size it had the last time
 #endif
