@@ -555,7 +555,8 @@ std::string findRom(int argc, char **argv) {
 			if (!std::strcmp(argv[i], "-os") || !std::strcmp(argv[i], "-shot") || !std::strcmp(argv[i], "-seed") ||
 				!std::strcmp(argv[i], "-bridge") || !std::strcmp(argv[i], "-random") ||
 				!std::strcmp(argv[i], "-colours") || !std::strcmp(argv[i], "-palette") ||
-				!std::strcmp(argv[i], "-filter") || !std::strcmp(argv[i], "-renderer"))
+				!std::strcmp(argv[i], "-filter") || !std::strcmp(argv[i], "-renderer") ||
+				!std::strcmp(argv[i], "-render") || !std::strcmp(argv[i], "-check_render"))
 				i++;
 			continue;
 		}

@@ -33,7 +33,9 @@ pub fn find_rom(args: &[String]) -> String {
 	while i < args.len() {
 		let a = &args[i];
 		if a.starts_with('-') {
-			if ["-os", "-seed", "-bridge", "-random", "-colours", "-palette", "-filter", "-shot", "-renderer"].contains(&a.as_str()) {
+			if ["-os", "-seed", "-bridge", "-random", "-colours", "-palette", "-filter", "-shot", "-renderer", "-render", "-check_render"]
+				.contains(&a.as_str())
+			{
 				i += 1;
 			}
 			i += 1;
