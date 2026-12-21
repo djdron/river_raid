@@ -82,6 +82,31 @@ pub fn filter_name(f: Filter) -> &'static str {
 	}
 }
 
+/// SDL's render driver (direct3d11, direct3d12, vulkan, opengl, metal, gpu...). Vulkan on macOS
+/// is MoltenVK, which SDL looks for by its name only, and dyld's fallback for a name is /usr/lib
+/// alone: the places it is installed in are tried (unless SDL_VULKAN_LIBRARY is set): the Vulkan
+/// SDK's global installation and Homebrew on Intel (/usr/local/lib), Homebrew on Apple silicon,
+/// the Vulkan SDK in the home folder (the newest).
+pub fn prefer_renderer(name: &str) {
+	sdl3::hint::set("SDL_RENDER_DRIVER", name);
+	#[cfg(target_os = "macos")]
+	if name == "vulkan" && sdl3::hint::get("SDL_VULKAN_LIBRARY").is_none() {
+		let mut paths = vec![
+			std::path::PathBuf::from("/usr/local/lib/libMoltenVK.dylib"),
+			std::path::PathBuf::from("/opt/homebrew/lib/libMoltenVK.dylib"),
+		];
+		if let Some(home) = std::env::var_os("HOME") {
+			let sdk = std::path::Path::new(&home).join("VulkanSDK");
+			let mut versions: Vec<_> = std::fs::read_dir(&sdk).into_iter().flatten().flatten().map(|e| e.file_name()).collect();
+			versions.sort();
+			paths.extend(versions.iter().rev().map(|v| sdk.join(v).join("macOS/lib/libMoltenVK.dylib")));
+		}
+		if let Some(p) = paths.iter().find(|p| p.is_file()) {
+			sdl3::hint::set("SDL_VULKAN_LIBRARY", &p.to_string_lossy());
+		}
+	}
+}
+
 pub fn fail(title: &str, msg: &str) -> ! {
 	eprintln!("{title}: {msg}");
 	let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::ERROR, title, msg, None);

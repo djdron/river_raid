@@ -725,7 +725,7 @@ fn main() {
 				// machine with two GPUs direct3d12 and gpu take the high-performance one
 				i += 1;
 				if let Some(name) = args.get(i) {
-					sdl3::hint::set("SDL_RENDER_DRIVER", name);
+					prefer_renderer(name);
 				}
 			}
 			"-filter" => {

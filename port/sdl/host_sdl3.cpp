@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string>
 #include <vector>
 
 namespace host {
@@ -193,7 +194,34 @@ struct Host::Impl {
 
 Host::Host() : impl_(std::make_unique<Impl>()) {}
 
-void Host::preferRenderer(const char *name) { SDL_SetHint(SDL_HINT_RENDER_DRIVER, name); }
+void Host::preferRenderer(const char *name) {
+	SDL_SetHint(SDL_HINT_RENDER_DRIVER, name);
+#ifdef __APPLE__
+	// Vulkan on macOS is MoltenVK, which SDL looks for by its name only, and dyld's fallback for
+	// a name is /usr/lib alone: the places it is installed in are tried here (unless
+	// SDL_VULKAN_LIBRARY is set): the Vulkan SDK's global installation and Homebrew on Intel
+	// (/usr/local/lib), Homebrew on Apple silicon, the Vulkan SDK in the home folder (the newest)
+	if (SDL_strcmp(name, "vulkan") || SDL_GetHint(SDL_HINT_VULKAN_LIBRARY)) return;
+	std::vector<std::string> paths = {"/usr/local/lib/libMoltenVK.dylib", "/opt/homebrew/lib/libMoltenVK.dylib"};
+	if (const char *home = SDL_getenv("HOME")) {
+		const std::string sdk = std::string(home) + "/VulkanSDK";
+		int n = 0;
+		if (char **versions = SDL_GlobDirectory(sdk.c_str(), "*", 0, &n)) {
+			std::vector<std::string> v(versions, versions + n);
+			SDL_free(versions);
+			std::sort(v.rbegin(), v.rend());
+			for (const std::string &version : v) paths.push_back(sdk + "/" + version + "/macOS/lib/libMoltenVK.dylib");
+		}
+	}
+	for (const std::string &p : paths) {
+		SDL_PathInfo info;
+		if (SDL_GetPathInfo(p.c_str(), &info) && info.type == SDL_PATHTYPE_FILE) {
+			SDL_SetHint(SDL_HINT_VULKAN_LIBRARY, p.c_str());
+			return;
+		}
+	}
+#endif
+}
 
 static bool SDLCALL liveResizeWatch(void *data, SDL_Event *e);
 
