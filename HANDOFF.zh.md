@@ -74,7 +74,7 @@
 - 代码中没有 ROM 数据：卡带的表通过具名访问函数读取（`port/src/rom.h`）。
 - 默认颜色：PAL，Altirra 的模型；NTSC 和 atari800 的模型用按键切换。
 - 窗口显示游戏画面（364×200 (`-pal`: 364×213)，含完整的滚动字幕），而不是带黑边的整帧（`-border`、O）；先清晰地整数倍放大，再平滑缩放（`-filter`、L）。
-- 画面默认在 GPU 上用纹理拼出，就像 ZX Next 和 TS-Conf 移植版使用硬件精灵：河流、其中的物体、飞机和坦克，以及下方的仪表板、油量指针、徽标和滚动字幕（`-render sprites`；`port/sdl/sprite_render.cpp`、`rust/river-raid/src/sprite_render.rs`）；此时完全不绘制屏幕缓冲区。`-render buffer`（G）照旧逐像素绘制。两者画面相同，用 `-check_render` 检查过。
+- 画面默认在 GPU 上用纹理拼出，就像 ZX Next 和 TS-Conf 移植版使用硬件精灵：河流的各行放在环形纹理中（SDL 3.4 支持调色板纹理时，保存的是带调色板的颜色索引，因此改变颜色只改调色板），还有其中的物体、飞机和坦克，以及下方的仪表板、油量指针、徽标和滚动字幕，它们的字符来自一张白色的字形图集，用 colour mod 上色（`-render sprites`；`port/sdl/sprite_render.cpp`、`rust/river-raid/src/sprite_render.rs`）；此时完全不绘制屏幕缓冲区。`-render buffer`（G）照旧逐像素绘制。两者画面相同，用 `-check_render` 检查过。
 - 游戏结束时的周期竞争（帧计数器在该帧 VBI 之前还是之后被重置，取决于主循环的周期，见 [port/README.zh.md](port/README.zh.md) 的“验证”）有意不重现。
 - 在 60/120 Hz 的屏幕上，游戏锁定到屏幕（每秒 60.00 帧而不是 59.92；用 `-pal` 时在 50/100 Hz 的屏幕上为 50.00 而不是 49.86），声音相应重新采样。
 - PAL/NTSC 也可以在游戏中切换（P；手柄 Back + Start）：机器作为另一种重新开机；在 Xbox 上电视切换到 50 Hz 再切回。
