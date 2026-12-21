@@ -677,7 +677,7 @@ const SPEEDS: [f64; 15] = [-16.0, -8.0, -4.0, -2.0, -1.0, -0.5, -0.25, 0.0, 0.25
 const NORMAL_SPEED: usize = 10;
 
 fn main() {
-	let args: Vec<String> = std::env::args().collect();
+	let args: Vec<String> = options(std::env::args().collect()); // -b, --bridge: -bridge
 	if wants_help(&args) {
 		show_text("River Raid river viewer", include_str!("../../../port/help/river_view.txt"));
 		return;

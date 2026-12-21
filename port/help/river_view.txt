@@ -7,32 +7,35 @@ usage: river_view [rom] [options]
                          the current folder and up to three folders above it
   -os FILE               an Atari OS ROM (10 KB or 16 KB) or its 1 KB font, for Atari's own
                          letters; without it the AltirraOS font is used
-  -pal                   a PAL machine (Europe): 49.86 frames a second, its panel layout and
+  -pal, -p               a PAL machine (Europe): 49.86 frames a second, its panel layout and
                          colours
-  -colours ntsc|pal      the colours of an NTSC or a PAL machine
-  -palette altirra|atari800
+  -colours, -c ntsc|pal  the colours of an NTSC or a PAL machine
+  -palette, -v altirra|atari800
                          the colour model: Altirra's (default) or atari800's
-  -border                the whole frame with its black border, not just the game's picture
-  -filter sharp|nearest|linear
+  -border, -o            the whole frame with its black border, not just the game's picture
+  -filter, -l sharp|nearest|linear
                          how the picture is scaled to the window: sharp (default: a whole
                          number, then smoothly to fit), nearest (blocky) or linear (blurred)
-  -render sprites|buffer the picture put together on the GPU from textures (sprites, default)
+  -render, -g sprites|buffer
+                         the picture put together on the GPU from textures (sprites, default)
                          or drawn pixel by pixel into the screen buffer (buffer); the same
                          picture either way
-  -renderer NAME         SDL's render driver: direct3d11, direct3d12, vulkan, opengl, metal,
+  -renderer, -d NAME     SDL's render driver: direct3d11, direct3d12, vulkan, opengl, metal,
                          gpu, software...; with two GPUs direct3d12 and gpu take the
                          high-performance one, direct3d11 (Windows' default) the first listed
-  -fullscreen            start in full screen
-  -sound                 with sound (tank shells, helicopter missiles, a plane's engine; the
+  -fullscreen, -f        start in full screen
+  -sound, -m             with sound (tank shells, helicopter missiles, a plane's engine; the
                          original's attract mode is silent)
-  -stats                 once a second: the display's rate, frames and pictures a second, the
+  -stats, -t             once a second: the display's rate, frames and pictures a second, the
                          time drawing takes
-  -seed N                another river: game 1's river starts from generator state N
+  -seed, -s N            another river: game 1's river starts from generator state N
                          (1..16777215)
-  -bridge N              fly to bridge N (1..99999) first, then show it as the flight from the
+  -bridge, -b N          fly to bridge N (1..99999) first, then show it as the flight from the
                          start would
-  -random N              start of the random counter (otherwise taken from the clock)
+  -random, -r N          start of the random counter (otherwise taken from the clock)
   -help, -h              this text
+
+Each option can also be written with two dashes: --bridge N is -bridge N.
 
 Testing:
   -shot FILE.bmp:N       save frame N as a picture (FILE.raw: the screen buffer) and quit

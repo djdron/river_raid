@@ -117,6 +117,42 @@ pub fn attach_console() -> bool {
 	true
 }
 
+/// The command line with the short and the long forms of the options made the usual ones:
+/// --bridge (any --NAME) is -bridge, -b is -bridge (port/help/*.txt lists them). Anything else
+/// as it is (port/sdl/host.h's options()).
+pub fn options(args: Vec<String>) -> Vec<String> {
+	const SHORT: [(&str, &str); 16] = [
+		("-p", "-pal"),
+		("-c", "-colours"),
+		("-v", "-palette"),
+		("-o", "-border"),
+		("-l", "-filter"),
+		("-g", "-render"),
+		("-d", "-renderer"),
+		("-f", "-fullscreen"),
+		("-e", "-fullscreen_exclusive"),
+		("-t", "-stats"),
+		("-n", "-nosound"),
+		("-m", "-sound"),
+		("-b", "-bridge"),
+		("-s", "-seed"),
+		("-r", "-random"),
+		("-h", "-help"),
+	];
+	args.into_iter()
+		.enumerate()
+		.map(|(i, a)| {
+			if i == 0 {
+				a
+			} else if a.len() > 2 && a.starts_with("--") {
+				a[1..].to_string()
+			} else {
+				SHORT.iter().find(|s| s.0 == a).map_or(a, |s| s.1.to_string())
+			}
+		})
+		.collect()
+}
+
 /// Whether the command line asks for -help.
 pub fn wants_help(args: &[String]) -> bool {
 	args.iter().skip(1).any(|a| matches!(a.as_str(), "-help" | "--help" | "-h" | "-?" | "/?"))

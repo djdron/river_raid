@@ -6,33 +6,37 @@ usage: river_raid [rom] [options]
                          the current folder and up to three folders above it
   -os FILE               an Atari OS ROM (10 KB or 16 KB) or its 1 KB font, for Atari's own
                          letters; without it the AltirraOS font is used
-  -pal                   a PAL machine (Europe): 49.86 frames a second instead of 59.92 (the
+  -pal, -p               a PAL machine (Europe): 49.86 frames a second instead of 59.92 (the
                          game about 17% slower), its panel layout, sound clock, fuel depot odds
                          and colours
-  -colours ntsc|pal      the colours of an NTSC or a PAL machine
-  -palette altirra|atari800
+  -colours, -c ntsc|pal  the colours of an NTSC or a PAL machine
+  -palette, -v altirra|atari800
                          the colour model: Altirra's (default) or atari800's
-  -border                the whole frame with its black border, not just the game's picture
-  -filter sharp|nearest|linear
+  -border, -o            the whole frame with its black border, not just the game's picture
+  -filter, -l sharp|nearest|linear
                          how the picture is scaled to the window: sharp (default: a whole
                          number, then smoothly to fit), nearest (blocky) or linear (blurred)
-  -render sprites|buffer the picture put together on the GPU from textures (sprites, default)
+  -render, -g sprites|buffer
+                         the picture put together on the GPU from textures (sprites, default)
                          or drawn pixel by pixel into the screen buffer (buffer); the same
                          picture either way
-  -renderer NAME         SDL's render driver: direct3d11, direct3d12, vulkan, opengl, metal,
+  -renderer, -d NAME     SDL's render driver: direct3d11, direct3d12, vulkan, opengl, metal,
                          gpu, software...; with two GPUs direct3d12 and gpu take the
                          high-performance one, direct3d11 (Windows' default) the first listed
-  -fullscreen            start in full screen
-  -fullscreen_exclusive  full screen switches the display to 60 Hz (PAL: 50) or a multiple of
+  -fullscreen, -f        start in full screen
+  -fullscreen_exclusive, -e
+                         full screen switches the display to 60 Hz (PAL: 50) or a multiple of
                          it, where the display has such a mode
-  -stats                 once a second: the display's rate, frames and pictures a second, the
+  -stats, -t             once a second: the display's rate, frames and pictures a second, the
                          time the emulation and the drawing take, the sound queued
-  -nosound               no sound (the sound chip not run at all)
-  -seed N                another river: game 1's river starts from generator state N
+  -nosound, -n           no sound (the sound chip not run at all)
+  -seed, -s N            another river: game 1's river starts from generator state N
                          (1..16777215); games 3-8 start at its bridges 5, 20, 50
-  -bridge N              every game starts at bridge N (1..99999) of the river
-  -random N              start of the random counter (otherwise taken from the clock)
+  -bridge, -b N          every game starts at bridge N (1..99999) of the river
+  -random, -r N          start of the random counter (otherwise taken from the clock)
   -help, -h              this text
+
+Each option can also be written with two dashes: --bridge N is -bridge N.
 
 Testing:
   -shot FILE.bmp:N[:start@F]

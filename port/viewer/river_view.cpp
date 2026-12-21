@@ -574,6 +574,9 @@ void fail(const std::string &msg) { host::Host::showError("River Raid viewer", m
 }  // namespace
 
 int main(int argc, char **argv) {
+	std::vector<std::string> args = host::options(argc, argv);   // -b, --bridge: -bridge
+	std::vector<char *> argvList = host::argvOf(args);
+	argv = argvList.data();
 	bool pal = false;
 	host::Filter filter = host::Filter::Sharp;   // -filter (L switches)
 	bool showStats = false;    // -stats: the display's rate, frames and pictures a second, to stderr

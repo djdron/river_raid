@@ -395,7 +395,7 @@ fn show(atari: &Atari, palette: &[u32; 256], pixels: &mut [u32], texture: &mut T
 }
 
 fn main() {
-	let args: Vec<String> = std::env::args().collect();
+	let args: Vec<String> = options(std::env::args().collect()); // -b, --bridge: -bridge
 	if wants_help(&args) {
 		show_text("River Raid", include_str!("../../../port/help/river_raid.txt"));
 		return;

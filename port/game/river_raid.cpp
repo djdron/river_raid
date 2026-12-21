@@ -328,6 +328,9 @@ void fail(const std::string &msg) { host::Host::showError("River Raid", msg); }
 }  // namespace
 
 int main(int argc, char **argv) {
+	std::vector<std::string> args = host::options(argc, argv);   // -b, --bridge: -bridge
+	std::vector<char *> argvList = host::argvOf(args);
+	argv = argvList.data();
 	bool pal = false;
 	host::Filter filter = host::Filter::Sharp;   // -filter (L switches)
 	bool border = false;       // -border: the whole frame with its black border (O switches)

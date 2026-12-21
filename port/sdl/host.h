@@ -20,6 +20,48 @@
 
 namespace host {
 
+// The command line with the short and the long forms of the options made the usual ones:
+// --bridge (any --NAME) is -bridge, -b is -bridge (port/help/*.txt lists them; the keys they
+// go with where there is one: -c colours as C, -l the filter as L...). Anything else as it is.
+inline std::vector<std::string> options(int argc, char **argv) {
+	static const struct { const char *shortName, *name; } kShort[] = {
+		{"-p", "-pal"},
+		{"-c", "-colours"},
+		{"-v", "-palette"},
+		{"-o", "-border"},
+		{"-l", "-filter"},
+		{"-g", "-render"},
+		{"-d", "-renderer"},
+		{"-f", "-fullscreen"},
+		{"-e", "-fullscreen_exclusive"},
+		{"-t", "-stats"},
+		{"-n", "-nosound"},
+		{"-m", "-sound"},
+		{"-b", "-bridge"},
+		{"-s", "-seed"},
+		{"-r", "-random"},
+		{"-h", "-help"},
+	};
+	std::vector<std::string> args;
+	for (int i = 0; i < argc; i++) {
+		std::string a = argv[i];
+		if (i > 0 && a.size() > 2 && a[0] == '-' && a[1] == '-') a.erase(0, 1);
+		else if (i > 0)
+			for (const auto &s : kShort)
+				if (a == s.shortName) a = s.name;
+		args.push_back(a);
+	}
+	return args;
+}
+
+// options() put back as argc / argv (the strings kept in `args`).
+inline std::vector<char *> argvOf(std::vector<std::string> &args) {
+	std::vector<char *> v;
+	for (auto &a : args) v.push_back(a.data());
+	v.push_back(nullptr);
+	return v;
+}
+
 enum class Key {
 	None,
 	Up, Down, Left, Right,
