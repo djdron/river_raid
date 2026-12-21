@@ -222,8 +222,11 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 
 	// the lines: line k (0 the newest) is line number riverCount - 1 - k, in the ring's row by it
 	const auto ringRow = [](long n) { return int((kRing - 1) - ((n % kRing) + kRing) % kRing); };
+	// (the rows drawn again go up in runs, one upload a run: all 160 at once when the colours
+	// change, the bridge's explosion flashing them every frame)
 	const int lines = int(f.lines.size());
-	scratch_.resize(rr::kRowWidth);
+	scratch_.resize(size_t(kRing) * rr::kRowWidth);
+	std::vector<bool> dirty(size_t(kRing), false);
 	for (int k = 0; k < lines; k++) {
 		RingKey key;
 		key.line = f.lines[size_t(k)];
@@ -237,14 +240,25 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		rr::lineBytes(rom_, l.shores, l.deco.width ? &l.deco : nullptr, l.decoRow, src);
 		const uint32_t colours[4] = {0xFF000000u | palette[0], 0xFF000000u | palette[l.bank], 0xFF000000u | palette[key.edge],
 			0xFF000000u | palette[key.water]};
+		uint32_t *out = &scratch_[size_t(row) * rr::kRowWidth];
 		for (int b = 0; b < rr::kLineBytes; b++)
 			for (int p = 0; p < 4; p++) {
 				const uint32_t c = colours[(src[b] >> (6 - 2 * p)) & 3];
-				scratch_[size_t(8 * b + 2 * p)] = scratch_[size_t(8 * b + 2 * p + 1)] = c;
+				out[8 * b + 2 * p] = out[8 * b + 2 * p + 1] = c;
 			}
-		host.setTexture(ring_, row, 1, scratch_.data());
 		ringKeys_[size_t(row)] = key;
 		ringValid_[size_t(row)] = true;
+		dirty[size_t(row)] = true;
+	}
+	for (int row = 0; row < kRing;) {
+		if (!dirty[size_t(row)]) {
+			row++;
+			continue;
+		}
+		int end = row;
+		while (end < kRing && dirty[size_t(end)]) end++;
+		host.setTexture(ring_, row, end - row, &scratch_[size_t(row) * rr::kRowWidth]);
+		row = end;
 	}
 	if (lines > 0) {
 		const int first = ringRow(f.riverCount - 1);

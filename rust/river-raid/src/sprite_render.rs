@@ -333,7 +333,10 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		// the lines into the ring: line k (0 the newest) is line number river_count - 1 - k
 		let ring_row = |n: i64| (RING as i64 - 1 - n.rem_euclid(RING as i64)) as usize;
 		let lines = if f.valid && self.ring.is_some() { f.lines.len() } else { 0 };
-		let mut row_pixels = [0u32; ROW_WIDTH];
+		// (the rows drawn again go up in runs, one upload a run: all 160 at once when the colours
+		// change, the bridge's explosion flashing them every frame)
+		let mut ring_pixels = vec![0u32; RING * ROW_WIDTH];
+		let mut dirty = [false; RING];
 		for k in 0..lines {
 			let key = RingKey { line: f.lines[k], edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash };
 			let row = ring_row(f.river_count - 1 - k as i64);
@@ -345,17 +348,32 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			line_bytes(self.rom, &l.shores, l.deco.as_ref().map(|d| &d.0), l.deco.map_or(0, |d| d.1), &mut src);
 			let colours =
 				[palette[0], palette[l.bank as usize], palette[key.edge as usize], palette[key.water as usize]].map(|c| 0xFF00_0000 | c);
+			let out = &mut ring_pixels[row * ROW_WIDTH..(row + 1) * ROW_WIDTH];
 			for (b, &v) in src.iter().enumerate() {
 				for p in 0..4 {
 					let c = colours[((v >> (6 - 2 * p)) & 3) as usize];
-					row_pixels[8 * b + 2 * p] = c;
-					row_pixels[8 * b + 2 * p + 1] = c;
+					out[8 * b + 2 * p] = c;
+					out[8 * b + 2 * p + 1] = c;
 				}
 			}
-			if let Some(ring) = self.ring.as_mut() {
-				let _ = ring.update(Rect::new(0, row as i32, ROW_WIDTH as u32, 1), &bytes(&row_pixels), ROW_WIDTH * 4);
-			}
 			self.ring_keys[row] = Some(key);
+			dirty[row] = true;
+		}
+		let mut row = 0;
+		while row < RING {
+			if !dirty[row] {
+				row += 1;
+				continue;
+			}
+			let mut end = row;
+			while end < RING && dirty[end] {
+				end += 1;
+			}
+			if let Some(ring) = self.ring.as_mut() {
+				let rect = Rect::new(0, row as i32, ROW_WIDTH as u32, (end - row) as u32);
+				let _ = ring.update(rect, &bytes(&ring_pixels[row * ROW_WIDTH..end * ROW_WIDTH]), ROW_WIDTH * 4);
+			}
+			row = end;
 		}
 		// the panel's and the scrolling line's characters
 		if st.valid {
