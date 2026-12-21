@@ -3,6 +3,10 @@
 // instead, by the host's layers (host.h):
 // - the river's lines: a ring of 256 rows (a texture), each line drawn into its row once, when
 //   it is new on screen or its colours changed; shown by two copies at the frame's scroll;
+// - the banks' decorations (houses, roads, mountains): one picture for each width in an atlas
+//   of their own (src/pics.asm's deco_pics on the Next and TS-Conf), its bank dots
+//   transparent, the edge's and the water's in the colours of the frame (the water flashes
+//   after a bridge is hit); each run of lines showing one decoration's rows copied from it;
 // - each object (ships, helicopters, jets, balloons, fuel depots, bridges, explosions): a
 //   picture made from the cartridge's shape and colour tables the first time it is needed, a
 //   row's colour in it, 2 pixels a dot, stretched x2 or x4 for the wide ones;
@@ -95,6 +99,7 @@ private:
 		bool operator==(const RingKey &o) const;
 	};
 	void ensurePalette(Host &host, const uint32_t palette[256]);
+	void drawDecorations(Host &host, const Frame &f, const uint32_t palette[256], int viewLeft);
 	void drawStatus(Host &host, const Status &s, const uint32_t palette[256], int viewLeft);
 
 	const rr::Rom &rom_;
@@ -146,6 +151,32 @@ private:
 	// a rectangle of the atlas's indices into the colours' atlas
 	void objectColours(Host &host, int x, int y, int w, int h, const uint32_t palette[256]);
 	std::vector<uint32_t> scratch_;
+	// The decorations' atlas: a picture for each width (3, 4, 5, 6, 8, 10 bytes), one under
+	// another, 8 pixels a byte, its last row at the top (the bitmap's first row is the lowest),
+	// a border of its own edge's pixels around it; the dots' values: 0 transparent (the bank's
+	// dots: the bank's colour of each line under them), 1 black, 2 the edge, 3 the water. With
+	// palette textures one atlas, its palette the frame's colours; else two of colours (the
+	// water flashes between two), each drawn for an edge and a water colour and a palette, the
+	// one used longer ago drawn again when neither is the frame's.
+	static constexpr int kDecoAtlasWidth = 128, kDecoAtlasHeight = 128;
+	bool decoTried_ = false, decoIndexed_ = false;
+	int decoAtlas_[2] = {-1, -1};
+	struct DecoColours {
+		uint8_t edge = 0, water = 0;
+		uint32_t paletteHash = 0;
+		bool valid = false;
+		long used = 0;
+	} decoColours_[2];
+	long decoFrames_ = 0;
+	uint32_t decoPalette_[4] = {};
+	std::vector<uint8_t> decoIndices_;
+	struct DecoPicture {
+		uint16_t bitmap;
+		int width, rows, y;   // bytes, rows, the picture's top in the atlas
+	};
+	std::vector<DecoPicture> decoPictures_;
+	void decoPictures(Host &host);
+	void decoColours(Host &host, int atlas, uint8_t edge, uint8_t water, const uint32_t palette[256]);
 	// The atlas of the characters' shapes: the panel's and the scrolling line's character sets'
 	// shapes, each shape once (the same letters in both sets, at other codes), 16 x 8 each, 64 in
 	// a row, white; a code's place in it by set (0 the panel's, 1 the line's), 255: blank.

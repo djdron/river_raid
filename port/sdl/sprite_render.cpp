@@ -30,9 +30,7 @@ bool SpriteRender::RingKey::operator==(const RingKey &o) const {
 		if (a.bank[i].a != b.bank[i].a || a.bank[i].b != b.bank[i].b) return false;
 	for (int i = 0; i < a.waters; i++)
 		if (a.water[i].a != b.water[i].a || a.water[i].b != b.water[i].b) return false;
-	const rr::Decoration &d = line.deco, &e = o.line.deco;
-	if (d.width != e.width || (d.width && (d.pos != e.pos || d.rows != e.rows || d.bitmap != e.bitmap || line.decoRow != o.line.decoRow)))
-		return false;
+	// (the decorations are not in the ring: drawDecorations)
 	return line.bank == o.line.bank && edge == o.edge && water == o.water && paletteHash == o.paletteHash;
 }
 
@@ -212,6 +210,121 @@ void SpriteRender::fail(uint16_t shapes, uint16_t colours, int rows, const char 
 	std::exit(1);
 }
 
+// The decorations' pictures into their atlas's indices, at the start: a picture for each
+// width the generator can choose (the ROM's widths table, by the indices it uses: 0-7 on odd
+// levels, by the river's width 2-$18 with an island's $0B added).
+void SpriteRender::decoPictures(Host &host) {
+	decoIndices_.assign(size_t(kDecoAtlasWidth) * kDecoAtlasHeight, 0);
+	int y = 0;
+	for (int i = 0; i <= 0x18; i++) {
+		const int width = rom_.decoWidth(i);
+		bool made = false;
+		for (const DecoPicture &p : decoPictures_) made |= p.width == width;
+		if (made) continue;
+		const int rows = rom_.decoRows(width);
+		const uint16_t bitmap = rom_.decoBitmap(width);
+		const int w = 8 * width + 2, h = rows + 2;
+		if (w > kDecoAtlasWidth || y + h > kDecoAtlasHeight) {
+			char text[120];
+			std::snprintf(text, sizeof text, "GPU sprites: the decoration %d bytes wide, %d rows does not fit in its atlas.", width, rows);
+			Host::showError("River Raid", text);
+			std::exit(1);
+		}
+		uint8_t *cell = &decoIndices_[size_t(y) * kDecoAtlasWidth];
+		for (int r = 0; r < rows; r++) {
+			uint8_t *row = cell + size_t(rows - r) * kDecoAtlasWidth;   // the first row the lowest
+			for (int b = 0; b < width; b++) {
+				const uint8_t v = rom_.at(uint16_t(bitmap + r * width + b));
+				for (int p = 0; p < 4; p++) {
+					static constexpr uint8_t kIndex[4] = {1, 0, 2, 3};   // black, the bank (none), edge, water
+					row[1 + 8 * b + 2 * p] = row[2 + 8 * b + 2 * p] = kIndex[(v >> (6 - 2 * p)) & 3];
+				}
+			}
+			row[0] = row[1];
+			row[w - 1] = row[w - 2];
+		}
+		std::memcpy(cell, cell + kDecoAtlasWidth, size_t(w));
+		std::memcpy(cell + size_t(h - 1) * kDecoAtlasWidth, cell + size_t(h - 2) * kDecoAtlasWidth, size_t(w));
+		decoPictures_.push_back({bitmap, width, rows, y + 1});
+		y += h;
+	}
+	if (decoIndexed_) host.setIndexedTexture(decoAtlas_[0], 0, kDecoAtlasHeight, decoIndices_.data());
+}
+
+// The atlas's indices into colours' atlas `atlas`: the edge and the water in these colours.
+void SpriteRender::decoColours(Host &host, int atlas, uint8_t edge, uint8_t water, const uint32_t palette[256]) {
+	const uint32_t argb[4] = {0, 0xFF000000u | palette[0], 0xFF000000u | palette[edge], 0xFF000000u | palette[water]};
+	scratch_.resize(decoIndices_.size());
+	for (size_t i = 0; i < decoIndices_.size(); i++) scratch_[i] = argb[decoIndices_[i]];
+	host.setTexture(decoAtlas_[atlas], 0, kDecoAtlasHeight, scratch_.data());
+}
+
+// The decorations over the ring: each run of lines showing the same decoration's rows (a line
+// shows the last one on it, as River::lineBytes), from its picture, at its byte (8 pixels a
+// byte, none past the line's 48).
+void SpriteRender::drawDecorations(Host &host, const Frame &f, const uint32_t palette[256], int viewLeft) {
+	if (!decoTried_) {
+		decoTried_ = true;
+		decoAtlas_[0] = host.makeIndexedTexture(kDecoAtlasWidth, kDecoAtlasHeight, false);
+		decoIndexed_ = decoAtlas_[0] >= 0;
+		if (!decoIndexed_)
+			for (int &t : decoAtlas_) t = host.makeTexture(kDecoAtlasWidth, kDecoAtlasHeight, false);
+		decoPictures(host);
+	}
+	int atlas = 0;
+	if (decoIndexed_) {
+		const uint32_t argb[4] = {0, 0xFF000000u | palette[0], 0xFF000000u | palette[f.colourEdge], 0xFF000000u | palette[f.colourWater]};
+		if (std::memcmp(argb, decoPalette_, sizeof argb)) {
+			uint32_t all[256] = {};
+			std::memcpy(all, argb, sizeof argb);
+			host.setTexturePalette(decoAtlas_[0], all);
+			std::memcpy(decoPalette_, argb, sizeof argb);
+		}
+	} else {
+		decoFrames_++;
+		atlas = -1;
+		for (int a = 0; a < 2; a++) {
+			const DecoColours &c = decoColours_[a];
+			if (c.valid && c.edge == f.colourEdge && c.water == f.colourWater && c.paletteHash == paletteHash_) atlas = a;
+		}
+		if (atlas < 0) {   // the one used longer ago drawn again
+			atlas = !decoColours_[0].valid || (decoColours_[1].valid && decoColours_[0].used <= decoColours_[1].used) ? 0 : 1;
+			decoColours(host, atlas, f.colourEdge, f.colourWater, palette);
+			decoColours_[atlas] = {f.colourEdge, f.colourWater, paletteHash_, true, 0};
+		}
+		decoColours_[atlas].used = decoFrames_;
+	}
+	if (decoAtlas_[atlas] < 0) return;
+	const int top = kRiverFirstLine - 8;
+	const int lines = int(f.lines.size());
+	for (int k = 0; k < lines;) {
+		const rr::Decoration &d = f.lines[size_t(k)].deco;
+		if (!d.width) {
+			k++;
+			continue;
+		}
+		// the run: older lines (k up) show its rows down to 0
+		int end = k + 1;
+		while (end < lines && f.lines[size_t(end)].deco.width && f.lines[size_t(end)].deco.line == d.line &&
+				f.lines[size_t(end)].deco.bitmap == d.bitmap)
+			end++;
+		const DecoPicture *pic = nullptr;
+		for (const DecoPicture &p : decoPictures_)
+			if (p.width == d.width && p.bitmap == d.bitmap) pic = &p;
+		if (!pic) {
+			char text[120];
+			std::snprintf(text, sizeof text, "GPU sprites: the decoration %d bytes wide at $%04X is not in its atlas.", d.width, d.bitmap);
+			Host::showError("River Raid", text);
+			std::exit(1);
+		}
+		const int rowTop = f.lines[size_t(k)].decoRow;   // the run's top line's row
+		const int w = 8 * std::min<int>(d.width, rr::kLineBytes - d.pos);
+		if (w > 0)
+			host.layerTexture(decoAtlas_[atlas], 1, pic->y + (pic->rows - 1 - rowTop), w, end - k, 8 * d.pos - viewLeft, top + k, w, end - k);
+		k = end;
+	}
+}
+
 void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
 		const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s) {
 	s.valid = true;
@@ -317,7 +430,7 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		if (ringValid_[size_t(row)] && ringKeys_[size_t(row)] == key) continue;
 		uint8_t src[rr::kLineBytes];
 		const Frame::Line &l = key.line;
-		rr::lineBytes(rom_, l.shores, l.deco.width ? &l.deco : nullptr, l.decoRow, src);
+		rr::lineBytes(rom_, l.shores, nullptr, 0, src);
 		if (indexed_) {
 			if (!bankIndex_[l.bank]) {
 				if (indexCount_ > 255) {   // (more bank colours than indices: all made again)
@@ -382,6 +495,8 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		host.layerTexture(ring_, viewLeft, first, rr::kRowWidth - viewLeft, part, 0, top, rr::kRowWidth - viewLeft, part);
 		if (part < lines) host.layerTexture(ring_, viewLeft, 0, rr::kRowWidth - viewLeft, lines - part, 0, top + part, rr::kRowWidth - viewLeft, lines - part);
 	}
+
+	drawDecorations(host, f, palette, viewLeft);
 
 	// the objects, then the plane, its bullet, the tank, the missile, the shell
 	if (!objAtlasTried_) {

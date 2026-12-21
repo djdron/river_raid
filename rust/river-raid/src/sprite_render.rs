@@ -2,6 +2,10 @@
 //! Rust counterpart): what Game::draw_river() draws pixel by pixel, put together from textures:
 //! - the river's lines: a ring of 256 rows (a texture), each line drawn into its row once, when
 //!   it is new on screen or its colours changed; shown by two copies at the frame's scroll;
+//! - the banks' decorations (houses, roads, mountains): one picture for each width in an
+//!   atlas of their own (src/pics.asm's deco_pics on the Next and TS-Conf), its bank dots
+//!   transparent, the edge's and the water's in the frame's colours (the water flashes after
+//!   a bridge is hit); each run of lines showing one decoration's rows copied from it;
 //! - the objects: one atlas of their pictures, each made from the cartridge's shape and colour
 //!   tables the first time it is needed, 2 pixels a dot, stretched x2 or x4 for the wide ones;
 //!   in colour indices with a palette where SDL has palette textures, else in colours, drawn
@@ -43,6 +47,9 @@ const RING: usize = 256;
 /// The objects' atlas (palette textures).
 const OBJ_ATLAS_WIDTH: usize = 128;
 const OBJ_ATLAS_HEIGHT: usize = 256;
+/// The decorations' atlas.
+const DECO_ATLAS_WIDTH: usize = 128;
+const DECO_ATLAS_HEIGHT: usize = 128;
 
 fn dot_width(size: u8) -> i32 {
 	match size & 3 {
@@ -200,6 +207,30 @@ mod palette_sys {
 const WHITE: u8 = 1;
 
 /// A white picture of the frame: shape, rows, its place in the atlas.
+/// An error shown, the program ended.
+fn fail_text(msg: &str) -> ! {
+	eprintln!("River Raid: {msg}");
+	let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::ERROR, "River Raid", msg, None);
+	std::process::exit(1)
+}
+
+/// A decoration's picture in its atlas: bitmap, width (bytes), rows, its top in the atlas.
+struct DecoPicture {
+	bitmap: u16,
+	width: u8,
+	rows: i32,
+	y: i32,
+}
+
+/// What a colours' decorations atlas was drawn for: the edge, the water, the palette's hash,
+/// and the frame it was last used in.
+#[derive(Clone, Copy, PartialEq)]
+struct DecoColours {
+	edge: u8,
+	water: u8,
+	palette_hash: u32,
+}
+
 struct White {
 	shape: u16,
 	rows: i32,
@@ -238,6 +269,21 @@ pub struct SpriteRender<'r, 't> {
 	obj_indexed: bool,
 	obj_indices: Vec<u8>,
 	obj_drawn: u32,
+	/// The decorations' atlas: a picture for each width (3, 4, 5, 6, 8, 10 bytes), one under
+	/// another, 8 pixels a byte, its last row at the top (the bitmap's first row is the lowest),
+	/// a border of its own edge's pixels around it; the dots' values: 0 transparent (the bank's
+	/// dots: the bank's colour of each line under them), 1 black, 2 the edge, 3 the water. With
+	/// palette textures one atlas, its palette the frame's colours; else two of colours (the
+	/// water flashes between two), each drawn for an edge and a water colour and a palette, the
+	/// one used longer ago drawn again when neither is the frame's.
+	deco_tried: bool,
+	deco_atlas: [Option<Texture<'t>>; 2],
+	deco_palette: *mut sdl3::sys::pixels::SDL_Palette,
+	deco_argb: Option<[u32; 4]>,
+	deco_colours: [Option<(DecoColours, u64)>; 2],
+	deco_frames: u64,
+	deco_indices: Vec<u8>,
+	deco_pictures: Vec<DecoPicture>,
 	ring_keys: Vec<Option<RingKey>>,
 	palette_hash: u32,
 	/// The picture put together (the picture's size)
@@ -281,6 +327,14 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			obj_indexed: false,
 			obj_indices: Vec::new(),
 			obj_drawn: 0,
+			deco_tried: false,
+			deco_atlas: [None, None],
+			deco_palette: std::ptr::null_mut(),
+			deco_argb: None,
+			deco_colours: [None, None],
+			deco_frames: 0,
+			deco_indices: Vec::new(),
+			deco_pictures: Vec::new(),
 			ring_keys: vec![None; RING],
 			palette_hash: 0,
 			layers: None,
@@ -440,10 +494,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 	/// A picture the atlas cannot have: the error shown, the program ended (all_pictures()
 	/// missed a picture the game draws, or the atlas is too small for them).
 	fn fail(shapes: u16, colours: u16, rows: i32, what: &str) -> ! {
-		let msg = format!("GPU sprites: the picture of shapes ${shapes:04X}, colours ${colours:04X} (0: white), {rows} rows {what}.");
-		eprintln!("River Raid: {msg}");
-		let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::ERROR, "River Raid", &msg, None);
-		std::process::exit(1)
+		fail_text(&format!("GPU sprites: the picture of shapes ${shapes:04X}, colours ${colours:04X} (0: white), {rows} rows {what}."))
 	}
 
 	/// All the pictures into the atlas at the start, as the Next's and TS-Conf's ports make their
@@ -486,6 +537,147 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		for i in 0..7 {
 			make(self, self.rom.shell_shape(i), 0, 16);
 		}
+	}
+
+	/// The decorations' pictures into their atlas's indices, at the start: a picture for each
+	/// width the generator can choose (the ROM's widths table, by the indices it uses: 0-7 on
+	/// odd levels, by the river's width 2-$18 with an island's $0B added).
+	fn deco_pictures(&mut self) {
+		self.deco_indices = vec![0; DECO_ATLAS_WIDTH * DECO_ATLAS_HEIGHT];
+		let mut y = 0usize;
+		for i in 0..=0x18 {
+			let width = self.rom.deco_width(i);
+			if self.deco_pictures.iter().any(|p| p.width == width) {
+				continue;
+			}
+			let rows = self.rom.deco_rows(width as i32) as usize;
+			let bitmap = self.rom.deco_bitmap(width as i32);
+			let (w, h) = (8 * width as usize + 2, rows + 2);
+			if w > DECO_ATLAS_WIDTH || y + h > DECO_ATLAS_HEIGHT {
+				fail_text(&format!("GPU sprites: the decoration {width} bytes wide, {rows} rows does not fit in its atlas."));
+			}
+			// black, the bank (none), the edge, the water
+			const INDEX: [u8; 4] = [1, 0, 2, 3];
+			for r in 0..rows {
+				// (the first row the lowest)
+				let at = (y + rows - r) * DECO_ATLAS_WIDTH;
+				let row = &mut self.deco_indices[at..at + w];
+				for b in 0..width as usize {
+					let v = self.rom.at(bitmap.wrapping_add((r * width as usize + b) as u16));
+					for p in 0..4 {
+						let i = INDEX[((v >> (6 - 2 * p)) & 3) as usize];
+						row[1 + 8 * b + 2 * p] = i;
+						row[2 + 8 * b + 2 * p] = i;
+					}
+				}
+				row[0] = row[1];
+				row[w - 1] = row[w - 2];
+			}
+			let a = y * DECO_ATLAS_WIDTH;
+			self.deco_indices.copy_within(a + DECO_ATLAS_WIDTH..a + DECO_ATLAS_WIDTH + w, a);
+			let b = (y + h - 1) * DECO_ATLAS_WIDTH;
+			self.deco_indices.copy_within(b - DECO_ATLAS_WIDTH..b - DECO_ATLAS_WIDTH + w, b);
+			self.deco_pictures.push(DecoPicture { bitmap, width, rows: rows as i32, y: y as i32 + 1 });
+			y += h;
+		}
+		if !self.deco_palette.is_null() {
+			if let Some(t) = self.deco_atlas[0].as_mut() {
+				let _ = t.update(None, &self.deco_indices, DECO_ATLAS_WIDTH);
+			}
+		}
+	}
+
+	/// The decorations' atlas's indices into colours' atlas `atlas`: the edge and the water in
+	/// these colours.
+	fn deco_colours_draw(&mut self, atlas: usize, edge: u8, water: u8, palette: &[u32; 256]) {
+		let argb = [0, 0xFF00_0000 | palette[0], 0xFF00_0000 | palette[edge as usize], 0xFF00_0000 | palette[water as usize]];
+		let out: Vec<u32> = self.deco_indices.iter().map(|&i| argb[i as usize]).collect();
+		if let Some(t) = self.deco_atlas[atlas].as_mut() {
+			let _ = t.update(None, &bytes(&out), DECO_ATLAS_WIDTH * 4);
+		}
+	}
+
+	/// The decorations' atlas for this frame (made the first time, its colours set): which one.
+	fn deco_atlas_for(&mut self, f: &Frame, palette: &[u32; 256]) -> Option<usize> {
+		if !self.deco_tried {
+			self.deco_tried = true;
+			if let Some((t, p)) = self.indexed_texture(DECO_ATLAS_WIDTH as u32, DECO_ATLAS_HEIGHT as u32, false) {
+				self.deco_atlas[0] = Some(t);
+				self.deco_palette = p;
+			} else {
+				for a in 0..2 {
+					self.deco_atlas[a] = self.texture(DECO_ATLAS_WIDTH as u32, DECO_ATLAS_HEIGHT as u32, false);
+				}
+			}
+			self.deco_pictures();
+		}
+		self.deco_atlas[0].as_ref()?;
+		if !self.deco_palette.is_null() {
+			let argb = [
+				0,
+				0xFF00_0000 | palette[0],
+				0xFF00_0000 | palette[f.colour_edge as usize],
+				0xFF00_0000 | palette[f.colour_water as usize],
+			];
+			if self.deco_argb != Some(argb) {
+				let mut all = [0u32; 256];
+				all[..4].copy_from_slice(&argb);
+				Self::set_palette(self.deco_palette, &all);
+				self.deco_argb = Some(argb);
+			}
+			return Some(0);
+		}
+		self.deco_frames += 1;
+		let want = DecoColours { edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash };
+		let atlas = match (0..2).find(|&a| matches!(self.deco_colours[a], Some((c, _)) if c == want)) {
+			Some(a) => a,
+			None => {
+				// the one used longer ago drawn again
+				let a = match self.deco_colours {
+					[None, _] => 0,
+					[_, None] => 1,
+					[Some((_, u0)), Some((_, u1))] => usize::from(u0 > u1),
+				};
+				self.deco_colours_draw(a, want.edge, want.water, palette);
+				a
+			}
+		};
+		self.deco_colours[atlas] = Some((want, self.deco_frames));
+		Some(atlas)
+	}
+
+	/// The decorations over the ring: each run of lines showing the same decoration's rows (a
+	/// line shows the last one on it, as River::line_bytes), from its picture, at its byte (8
+	/// pixels a byte, none past the line's 48): (source, destination).
+	fn deco_draws(&self, f: &Frame, view_left: i32) -> Vec<(FRect, FRect)> {
+		let top = RIVER_FIRST_LINE - 8;
+		let mut draws = Vec::new();
+		let lines = f.lines.len();
+		let mut k = 0;
+		while k < lines {
+			let Some((d, row_top)) = f.lines[k].deco else {
+				k += 1;
+				continue;
+			};
+			// the run: older lines (k up) show its rows down to 0
+			let mut end = k + 1;
+			while end < lines && matches!(f.lines[end].deco, Some((e, _)) if e.line == d.line && e.bitmap == d.bitmap) {
+				end += 1;
+			}
+			let Some(pic) = self.deco_pictures.iter().find(|p| p.width == d.width && p.bitmap == d.bitmap) else {
+				fail_text(&format!("GPU sprites: the decoration {} bytes wide at ${:04X} is not in its atlas.", d.width, d.bitmap));
+			};
+			let w = 8 * (d.width as i32).min(LINE_BYTES as i32 - d.pos as i32);
+			if w > 0 {
+				let n = (end - k) as f32;
+				draws.push((
+					FRect::new(1.0, (pic.y + pic.rows - 1 - row_top) as f32, w as f32, n),
+					FRect::new((8 * d.pos as i32 - view_left) as f32, (top + k as i32) as f32, w as f32, n),
+				));
+			}
+			k = end;
+		}
+		draws
 	}
 
 	/// A rectangle of the atlas's indices into the colours' atlas.
@@ -543,10 +735,12 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		let mut k = 0;
 		while k < lines {
 			// (with the indices the colours are in the palette, not in the row)
+			// (the decorations are not in the ring: draw_decorations)
+			let line = Line { deco: None, ..f.lines[k] };
 			let key = if indexed {
-				RingKey { line: f.lines[k], edge: 0, water: 0, palette_hash: 0 }
+				RingKey { line, edge: 0, water: 0, palette_hash: 0 }
 			} else {
-				RingKey { line: f.lines[k], edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash }
+				RingKey { line, edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash }
 			};
 			let row = ring_row(f.river_count - 1 - k as i64);
 			k += 1;
@@ -555,7 +749,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			}
 			let mut src = [0u8; LINE_BYTES];
 			let l = &key.line;
-			line_bytes(self.rom, &l.shores, l.deco.as_ref().map(|d| &d.0), l.deco.map_or(0, |d| d.1), &mut src);
+			line_bytes(self.rom, &l.shores, None, 0, &mut src);
 			if indexed {
 				if self.bank_index[l.bank as usize] == 0 {
 					if self.index_count > 255 {
@@ -728,6 +922,9 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			}
 		}
 
+		let deco_atlas = if lines > 0 { self.deco_atlas_for(f, palette) } else { None };
+		let deco_draws = if deco_atlas.is_some() { self.deco_draws(f, view_left) } else { Vec::new() };
+
 		let mut layers = self.layers.take().unwrap();
 		let top = RIVER_FIRST_LINE - 8;
 		let ok = canvas.with_texture_canvas(&mut layers, |c| {
@@ -746,6 +943,11 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				if (part as usize) < lines {
 					let rest = (lines - part as usize) as f32;
 					let _ = c.copy(ring, FRect::new(vl, 0.0, width, rest), FRect::new(0.0, top as f32 + part, width, rest));
+				}
+			}
+			if let Some(t) = deco_atlas.and_then(|a| self.deco_atlas[a].as_ref()) {
+				for &(src, dst) in &deco_draws {
+					let _ = c.copy(t, src, dst);
 				}
 			}
 			if let Some(t) = self.obj_atlas.as_ref() {
@@ -860,7 +1062,8 @@ impl Drop for SpriteRender<'_, '_> {
 	fn drop(&mut self) {
 		self.ring = None; // (the textures first, then their palettes)
 		self.obj_atlas = None;
-		for p in [self.ring_palette, self.obj_palette] {
+		self.deco_atlas = [None, None];
+		for p in [self.ring_palette, self.obj_palette, self.deco_palette] {
 			if !p.is_null() {
 				unsafe { sdl3::sys::pixels::SDL_DestroyPalette(p) };
 			}
