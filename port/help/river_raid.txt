@@ -24,12 +24,12 @@ usage: river_raid [rom] [options]
                          gpu, software...; with two GPUs direct3d12 and gpu take the
                          high-performance one, direct3d11 (Windows' default) the first listed
   -fullscreen, -f        start in full screen
-  -fullscreen_exclusive, -e
+  -fullscreen_exclusive, -fe
                          full screen switches the display to 60 Hz (PAL: 50) or a multiple of
                          it, where the display has such a mode
-  -stats, -t             once a second: the display's rate, frames and pictures a second, the
+  -stats, -st            once a second: the display's rate, frames and pictures a second, the
                          time the emulation and the drawing take, the sound queued
-  -nosound, -n           no sound (the sound chip not run at all)
+  -nosound, -ns          no sound (the sound chip not run at all)
   -seed, -s N            another river: game 1's river starts from generator state N
                          (1..16777215); games 3-8 start at its bridges 5, 20, 50
   -bridge, -b N          every game starts at bridge N (1..99999) of the river

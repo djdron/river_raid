@@ -26,7 +26,7 @@ usage: river_view [rom] [options]
   -fullscreen, -f        start in full screen
   -sound, -m             with sound (tank shells, helicopter missiles, a plane's engine; the
                          original's attract mode is silent)
-  -stats, -t             once a second: the display's rate, frames and pictures a second, the
+  -stats, -st            once a second: the display's rate, frames and pictures a second, the
                          time drawing takes
   -seed, -s N            another river: game 1's river starts from generator state N
                          (1..16777215)
