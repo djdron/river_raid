@@ -104,6 +104,17 @@ private:
 	const rr::Rom &rom_;
 	static constexpr int kRing = 256;
 	int ring_ = -1;                         // the ring's texture
+	// The ring as colour indices where the renderer can (SDL 3.4): 0 the background, 1 the
+	// edges, 2 the water, from 4 the banks' colours (each colour its index, as they come); the
+	// ring's palette gives the colours, so a colour change (the water flashing after a bridge is
+	// hit, another palette) only changes it, as a colour register on the Atari.
+	bool indexed_ = false;
+	uint8_t bankIndex_[256] = {};           // a bank colour's index, 0: none yet
+	uint8_t indexColour_[256] = {};         // the colour behind an index from 4
+	int indexCount_ = 4;
+	uint32_t ringPalette_[256] = {};
+	bool ringPaletteSet_ = false;
+	std::vector<uint8_t> ringIndices_;
 	std::vector<RingKey> ringKeys_;         // what each row holds
 	std::vector<bool> ringValid_;
 	uint32_t paletteHash_ = 0;

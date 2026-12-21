@@ -197,6 +197,15 @@ fn mode6(out: &mut [u32], width: usize, y: usize, text: &[u8], charset: &[u8; 51
 	}
 }
 
+/// SDL 3.4's palette textures (the sdl3 crate's bindings are 3.2's); build.rs sets sdl_palette
+/// when the SDL linked has them.
+#[cfg(sdl_palette)]
+mod palette_sys {
+	extern "C" {
+		pub fn SDL_SetTexturePalette(texture: *mut sdl3::sys::render::SDL_Texture, palette: *mut sdl3::sys::pixels::SDL_Palette) -> bool;
+	}
+}
+
 /// A picture's key: shapes, colours (0: white), rows, white.
 type PictureKey = (u16, u16, i32, bool);
 
@@ -204,6 +213,15 @@ pub struct SpriteRender<'r, 't> {
 	rom: &'r Rom,
 	creator: &'t TextureCreator<WindowContext>,
 	ring: Option<Texture<'t>>,
+	/// The ring as colour indices where SDL can (3.4): 0 the background, 1 the edges, 2 the
+	/// water, from 4 the banks' colours (each colour its index, as they come); its palette gives
+	/// the colours, so a colour change (the water flashing after a bridge is hit, another
+	/// palette) only changes the palette, as a colour register on the Atari.
+	ring_palette: *mut sdl3::sys::pixels::SDL_Palette,
+	bank_index: [u8; 256],
+	index_colour: [u8; 256],
+	index_count: usize,
+	ring_colours: Option<[u32; 256]>,
 	ring_keys: Vec<Option<RingKey>>,
 	palette_hash: u32,
 	pictures: HashMap<PictureKey, Texture<'t>>,
@@ -228,6 +246,11 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			rom,
 			creator,
 			ring: None,
+			ring_palette: std::ptr::null_mut(),
+			bank_index: [0; 256],
+			index_colour: [0; 256],
+			index_count: 4,
+			ring_colours: None,
 			ring_keys: vec![None; RING],
 			palette_hash: 0,
 			pictures: HashMap::new(),
@@ -278,9 +301,14 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		}
 		self.palette_hash = h;
 		if self.ring.is_none() {
-			self.ring = self.texture(ROW_WIDTH as u32, RING as u32, true);
+			self.ring = self.indexed_texture(ROW_WIDTH as u32, RING as u32);
+			if self.ring.is_none() {
+				self.ring = self.texture(ROW_WIDTH as u32, RING as u32, true);
+			}
 		}
-		self.ring_keys.iter_mut().for_each(|k| *k = None);
+		if self.ring_palette.is_null() {
+			self.ring_keys.iter_mut().for_each(|k| *k = None); // (indices: only the palette changes)
+		}
 		self.panel_shown = None;
 		self.scroller_shown = None;
 		// the objects' pictures carry their colours: made again
@@ -292,6 +320,31 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				let _ = t.update(None, &data, 16 * 4);
 			}
 		}
+	}
+
+	/// A texture of 8-bit colour indices with a palette of its own (opaque, blocky), the palette
+	/// kept in ring_palette; None where SDL has no palette textures.
+	#[cfg(sdl_palette)]
+	fn indexed_texture(&mut self, w: u32, h: u32) -> Option<Texture<'t>> {
+		let mut t = self.creator.create_texture_static(PixelFormat::from(PixelFormatEnum::Index8), w, h).ok()?;
+		unsafe {
+			let p = sdl3::sys::pixels::SDL_CreatePalette(256);
+			if p.is_null() {
+				return None;
+			}
+			if !palette_sys::SDL_SetTexturePalette(t.raw(), p) {
+				sdl3::sys::pixels::SDL_DestroyPalette(p);
+				return None;
+			}
+			self.ring_palette = p;
+		}
+		t.set_scale_mode(ScaleMode::Nearest);
+		t.set_blend_mode(BlendMode::None);
+		Some(t)
+	}
+	#[cfg(not(sdl_palette))]
+	fn indexed_texture(&mut self, _w: u32, _h: u32) -> Option<Texture<'t>> {
+		None
 	}
 
 	fn picture(&mut self, shapes: u16, colours: u16, rows: i32, white: bool, palette: &[u32; 256]) -> Option<PictureKey> {
@@ -335,17 +388,52 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		let lines = if f.valid && self.ring.is_some() { f.lines.len() } else { 0 };
 		// (the rows drawn again go up in runs, one upload a run: all 160 at once when the colours
 		// change, the bridge's explosion flashing them every frame)
-		let mut ring_pixels = vec![0u32; RING * ROW_WIDTH];
+		let indexed = !self.ring_palette.is_null();
+		let mut ring_pixels = vec![0u32; if indexed { 0 } else { RING * ROW_WIDTH }];
+		let mut ring_indices = vec![0u8; if indexed { RING * ROW_WIDTH } else { 0 }];
 		let mut dirty = [false; RING];
-		for k in 0..lines {
-			let key = RingKey { line: f.lines[k], edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash };
+		let mut k = 0;
+		while k < lines {
+			let key = if indexed {
+				RingKey { line: f.lines[k], edge: 0, water: 0, palette_hash: 0 } // (the colours in the palette)
+			} else {
+				RingKey { line: f.lines[k], edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash }
+			};
 			let row = ring_row(f.river_count - 1 - k as i64);
+			k += 1;
 			if self.ring_keys[row] == Some(key) {
 				continue;
 			}
 			let mut src = [0u8; LINE_BYTES];
 			let l = &key.line;
 			line_bytes(self.rom, &l.shores, l.deco.as_ref().map(|d| &d.0), l.deco.map_or(0, |d| d.1), &mut src);
+			if indexed {
+				if self.bank_index[l.bank as usize] == 0 {
+					if self.index_count > 255 {
+						// more bank colours than indices: all made again
+						self.bank_index = [0; 256];
+						self.ring_keys.iter_mut().for_each(|k| *k = None);
+						self.index_count = 4;
+						k = 0;
+						continue;
+					}
+					self.index_colour[self.index_count] = l.bank;
+					self.bank_index[l.bank as usize] = self.index_count as u8;
+					self.index_count += 1;
+				}
+				let indices = [0, self.bank_index[l.bank as usize], 1, 2];
+				let out = &mut ring_indices[row * ROW_WIDTH..(row + 1) * ROW_WIDTH];
+				for (b, &v) in src.iter().enumerate() {
+					for p in 0..4 {
+						let c = indices[((v >> (6 - 2 * p)) & 3) as usize];
+						out[8 * b + 2 * p] = c;
+						out[8 * b + 2 * p + 1] = c;
+					}
+				}
+				self.ring_keys[row] = Some(key);
+				dirty[row] = true;
+				continue;
+			}
 			let colours =
 				[palette[0], palette[l.bank as usize], palette[key.edge as usize], palette[key.water as usize]].map(|c| 0xFF00_0000 | c);
 			let out = &mut ring_pixels[row * ROW_WIDTH..(row + 1) * ROW_WIDTH];
@@ -371,9 +459,30 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			}
 			if let Some(ring) = self.ring.as_mut() {
 				let rect = Rect::new(0, row as i32, ROW_WIDTH as u32, (end - row) as u32);
-				let _ = ring.update(rect, &bytes(&ring_pixels[row * ROW_WIDTH..end * ROW_WIDTH]), ROW_WIDTH * 4);
+				if indexed {
+					let _ = ring.update(rect, &ring_indices[row * ROW_WIDTH..end * ROW_WIDTH], ROW_WIDTH);
+				} else {
+					let _ = ring.update(rect, &bytes(&ring_pixels[row * ROW_WIDTH..end * ROW_WIDTH]), ROW_WIDTH * 4);
+				}
 			}
 			row = end;
+		}
+		if indexed {
+			// the colours: 0 the background, 1 the edges, 2 the water, from 4 the banks
+			let mut colours = [0u32; 256];
+			colours[0] = palette[0];
+			colours[1] = palette[f.colour_edge as usize];
+			colours[2] = palette[f.colour_water as usize];
+			for i in 4..self.index_count {
+				colours[i] = palette[self.index_colour[i] as usize];
+			}
+			if self.ring_colours != Some(colours) {
+				let c = colours.map(|v| sdl3::sys::pixels::SDL_Color { r: (v >> 16) as u8, g: (v >> 8) as u8, b: v as u8, a: 255 });
+				unsafe {
+					sdl3::sys::pixels::SDL_SetPaletteColors(self.ring_palette, c.as_ptr(), 0, 256);
+				}
+				self.ring_colours = Some(colours);
+			}
 		}
 		// the panel's and the scrolling line's characters
 		if st.valid {
@@ -530,5 +639,14 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			}
 			Some(v)
 		})
+	}
+}
+
+impl Drop for SpriteRender<'_, '_> {
+	fn drop(&mut self) {
+		self.ring = None; // (the texture first, then its palette)
+		if !self.ring_palette.is_null() {
+			unsafe { sdl3::sys::pixels::SDL_DestroyPalette(self.ring_palette) };
+		}
 	}
 }

@@ -165,6 +165,12 @@ public:
 	int makeTexture(int w, int h, bool opaque);   // -1 if it cannot be made
 	// Rows y .. y + h - 1 of texture `id` from `argb` (w pixels a row, one row after another).
 	void setTexture(int id, int y, int h, const uint32_t *argb);
+	// A texture of 8-bit colour indices (opaque, scaled blocky), coloured through a palette of
+	// its own on the GPU: a palette change recolours it without drawing it again (as a colour
+	// register on the Atari). -1 if the renderer cannot (SDL2, SDL before 3.4).
+	int makeIndexedTexture(int w, int h);
+	void setIndexedTexture(int id, int y, int h, const uint8_t *indices);
+	void setTexturePalette(int id, const uint32_t rgb[256]);   // 0xRRGGBB a colour
 	bool beginLayers(uint32_t rgb);       // the target cleared to rgb; false: no targets here
 	void layerClip(int x, int y, int w, int h);   // w <= 0: none
 	// Part of texture `id` drawn stretched (nearest) into a rectangle, each pixel's colour

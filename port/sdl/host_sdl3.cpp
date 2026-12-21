@@ -125,6 +125,7 @@ struct Host::Impl {
 	bool vsync = false;
 	std::vector<uint32_t> pixels;
 	std::vector<SDL_Texture *> layerTextures;   // makeTexture's
+	std::vector<SDL_Palette *> palettes;        // makeIndexedTexture's
 	SDL_Texture *layers = nullptr;              // beginLayers' target, the picture's size
 	bool showLayers = false;                    // endLayers: the target shown (until pixels())
 	std::vector<SDL_Gamepad *> pads;
@@ -203,6 +204,7 @@ Host::~Host() {
 	if (h.sharp) SDL_DestroyTexture(h.sharp);
 	if (h.texture) SDL_DestroyTexture(h.texture);
 	for (SDL_Texture *t : h.layerTextures) SDL_DestroyTexture(t);
+	for (SDL_Palette *p : h.palettes) SDL_DestroyPalette(p);
 	if (h.layers) SDL_DestroyTexture(h.layers);
 	if (h.renderer) SDL_DestroyRenderer(h.renderer);
 	if (h.window) SDL_DestroyWindow(h.window);
@@ -474,6 +476,51 @@ void Host::setTexture(int id, int y, int h, const uint32_t *argb) {
 	SDL_GetTextureSize(t, &w, &th);
 	const SDL_Rect rect{0, y, int(w), h};
 	SDL_UpdateTexture(t, &rect, argb, int(w) * int(sizeof(uint32_t)));
+}
+
+int Host::makeIndexedTexture(int w, int h) {
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+	Impl &m = *impl_;
+	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STATIC, w, h);
+	if (!t) return -1;
+	SDL_Palette *p = SDL_CreatePalette(256);
+	if (!p || !SDL_SetTexturePalette(t, p)) {
+		if (p) SDL_DestroyPalette(p);
+		SDL_DestroyTexture(t);
+		return -1;
+	}
+	m.palettes.push_back(p);
+	SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
+	SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+	m.layerTextures.push_back(t);
+	return int(m.layerTextures.size()) - 1;
+#else
+	(void)w;
+	(void)h;
+	return -1;
+#endif
+}
+
+void Host::setIndexedTexture(int id, int y, int h, const uint8_t *indices) {
+	SDL_Texture *t = impl_->layerTextures[size_t(id)];
+	float w = 0, th = 0;
+	SDL_GetTextureSize(t, &w, &th);
+	const SDL_Rect rect{0, y, int(w), h};
+	SDL_UpdateTexture(t, &rect, indices, int(w));
+}
+
+void Host::setTexturePalette(int id, const uint32_t rgb[256]) {
+#if SDL_VERSION_ATLEAST(3, 4, 0)
+	SDL_Palette *p = SDL_GetTexturePalette(impl_->layerTextures[size_t(id)]);
+	if (!p) return;
+	SDL_Color colours[256];
+	for (int c = 0; c < 256; c++)
+		colours[c] = SDL_Color{Uint8(rgb[c] >> 16), Uint8(rgb[c] >> 8), Uint8(rgb[c]), 255};
+	SDL_SetPaletteColors(p, colours, 0, 256);
+#else
+	(void)id;
+	(void)rgb;
+#endif
 }
 
 bool Host::beginLayers(uint32_t rgb) {

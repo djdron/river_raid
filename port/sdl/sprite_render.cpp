@@ -98,11 +98,13 @@ void SpriteRender::ensurePalette(Host &host, const uint32_t palette[256]) {
 	if (h == paletteHash_ && ring_ >= 0) return;
 	paletteHash_ = h;
 	if (ring_ < 0) {
-		ring_ = host.makeTexture(rr::kRowWidth, kRing, true);
+		ring_ = host.makeIndexedTexture(rr::kRowWidth, kRing);
+		indexed_ = ring_ >= 0;
+		if (!indexed_) ring_ = host.makeTexture(rr::kRowWidth, kRing, true);
 		ringKeys_.assign(kRing, RingKey{});
 		ringValid_.assign(kRing, false);
 	}
-	std::fill(ringValid_.begin(), ringValid_.end(), false);
+	if (!indexed_) std::fill(ringValid_.begin(), ringValid_.end(), false);   // (indices: only the palette changes)
 	panelValid_ = scrollerValid_ = false;
 	// the objects' pictures carry their colours: made again
 	for (auto &[key, p] : pictures_) {
@@ -225,19 +227,43 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 	// (the rows drawn again go up in runs, one upload a run: all 160 at once when the colours
 	// change, the bridge's explosion flashing them every frame)
 	const int lines = int(f.lines.size());
-	scratch_.resize(size_t(kRing) * rr::kRowWidth);
+	if (indexed_) ringIndices_.resize(size_t(kRing) * rr::kRowWidth);
+	else scratch_.resize(size_t(kRing) * rr::kRowWidth);
 	std::vector<bool> dirty(size_t(kRing), false);
 	for (int k = 0; k < lines; k++) {
 		RingKey key;
 		key.line = f.lines[size_t(k)];
-		key.edge = f.colourEdge;
-		key.water = f.colourWater;
-		key.paletteHash = paletteHash_;
+		if (!indexed_) {   // (the colours in the pixels)
+			key.edge = f.colourEdge;
+			key.water = f.colourWater;
+			key.paletteHash = paletteHash_;
+		}
 		const int row = ringRow(f.riverCount - 1 - k);
 		if (ringValid_[size_t(row)] && ringKeys_[size_t(row)] == key) continue;
 		uint8_t src[rr::kLineBytes];
 		const Frame::Line &l = key.line;
 		rr::lineBytes(rom_, l.shores, l.deco.width ? &l.deco : nullptr, l.decoRow, src);
+		if (indexed_) {
+			if (!bankIndex_[l.bank]) {
+				if (indexCount_ > 255) {   // (more bank colours than indices: all made again)
+					std::fill(std::begin(bankIndex_), std::end(bankIndex_), uint8_t(0));
+					std::fill(ringValid_.begin(), ringValid_.end(), false);
+					indexCount_ = 4;
+					k = -1;
+					continue;
+				}
+				indexColour_[indexCount_] = l.bank;
+				bankIndex_[l.bank] = uint8_t(indexCount_++);
+			}
+			const uint8_t indices[4] = {0, bankIndex_[l.bank], 1, 2};
+			uint8_t *out = &ringIndices_[size_t(row) * rr::kRowWidth];
+			for (int b = 0; b < rr::kLineBytes; b++)
+				for (int p = 0; p < 4; p++) out[8 * b + 2 * p] = out[8 * b + 2 * p + 1] = indices[(src[b] >> (6 - 2 * p)) & 3];
+			ringKeys_[size_t(row)] = key;
+			ringValid_[size_t(row)] = true;
+			dirty[size_t(row)] = true;
+			continue;
+		}
 		const uint32_t colours[4] = {0xFF000000u | palette[0], 0xFF000000u | palette[l.bank], 0xFF000000u | palette[key.edge],
 			0xFF000000u | palette[key.water]};
 		uint32_t *out = &scratch_[size_t(row) * rr::kRowWidth];
@@ -257,8 +283,21 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		}
 		int end = row;
 		while (end < kRing && dirty[size_t(end)]) end++;
-		host.setTexture(ring_, row, end - row, &scratch_[size_t(row) * rr::kRowWidth]);
+		if (indexed_) host.setIndexedTexture(ring_, row, end - row, &ringIndices_[size_t(row) * rr::kRowWidth]);
+		else host.setTexture(ring_, row, end - row, &scratch_[size_t(row) * rr::kRowWidth]);
 		row = end;
+	}
+	if (indexed_) {   // the colours: 0 the background, 1 the edges, 2 the water, from 4 the banks
+		uint32_t colours[256] = {};
+		colours[0] = palette[0];
+		colours[1] = palette[f.colourEdge];
+		colours[2] = palette[f.colourWater];
+		for (int i = 4; i < indexCount_; i++) colours[i] = palette[indexColour_[i]];
+		if (!ringPaletteSet_ || std::memcmp(colours, ringPalette_, sizeof colours)) {
+			host.setTexturePalette(ring_, colours);
+			std::memcpy(ringPalette_, colours, sizeof colours);
+			ringPaletteSet_ = true;
+		}
 	}
 	if (lines > 0) {
 		const int first = ringRow(f.riverCount - 1);

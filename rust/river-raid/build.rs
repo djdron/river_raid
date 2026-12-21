@@ -12,6 +12,8 @@
 use std::{env, error::Error, path::Path, path::PathBuf};
 
 fn main() -> Result<(), Box<dyn Error>> {
+	// sdl_palette: the SDL linked has palette textures (3.4 or later; sprite_render.rs uses them)
+	println!("cargo::rustc-check-cfg=cfg(sdl_palette)");
 	for var in ["SDL3_LIB_DIR", "LIB", "PKG_CONFIG_PATH", "CMAKE_TOOLCHAIN_FILE"] {
 		println!("cargo::rerun-if-env-changed={var}");
 	}
@@ -50,15 +52,23 @@ fn installed() -> Result<(), String> {
 		}
 		return Err("no SDL3.lib in SDL3_LIB_DIR or LIB".into());
 	}
-	pkg_config::Config::new()
+	let lib = pkg_config::Config::new()
 		.atleast_version("3.2")
 		.probe("sdl3")
-		.map(|_| ())
-		.map_err(|_| "pkg-config finds no sdl3 (3.2 or later)".to_string())
+		.map_err(|_| "pkg-config finds no sdl3 (3.2 or later)".to_string())?;
+	let mut v = lib.version.split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+	if (v.next().unwrap_or(0), v.next().unwrap_or(0)) >= (3, 4) {
+		println!("cargo::rustc-cfg=sdl_palette");
+	}
+	Ok(())
 }
 
 /// SDL3 from the sdl3-src crate's source, static, with the libraries it needs (from its sdl3.pc).
 fn from_source() -> Result<(), Box<dyn Error>> {
+	let mut v = sdl3_src::VERSION.split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+	if (v.next().unwrap_or(0), v.next().unwrap_or(0)) >= (3, 4) {
+		println!("cargo::rustc-cfg=sdl_palette");
+	}
 	let out = cmake::Config::new(sdl3_src::SOURCE_DIR)
 		.define("SDL_REVISION", sdl3_src::REVISION)
 		.define("SDL_STATIC", "ON")

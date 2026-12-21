@@ -472,6 +472,10 @@ void Host::setTexture(int id, int y, int h, const uint32_t *argb) {
 	SDL_UpdateTexture(t, &rect, argb, w * int(sizeof(uint32_t)));
 }
 
+int Host::makeIndexedTexture(int, int) { return -1; }   // (SDL2 has no palette textures)
+void Host::setIndexedTexture(int, int, int, const uint8_t *) {}
+void Host::setTexturePalette(int, const uint32_t[256]) {}
+
 bool Host::beginLayers(uint32_t rgb) {
 	Impl &m = *impl_;
 	if (!m.layers) {
