@@ -394,8 +394,9 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		let mut dirty = [false; RING];
 		let mut k = 0;
 		while k < lines {
+			// (with the indices the colours are in the palette, not in the row)
 			let key = if indexed {
-				RingKey { line: f.lines[k], edge: 0, water: 0, palette_hash: 0 } // (the colours in the palette)
+				RingKey { line: f.lines[k], edge: 0, water: 0, palette_hash: 0 }
 			} else {
 				RingKey { line: f.lines[k], edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash }
 			};
