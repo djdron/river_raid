@@ -4,7 +4,8 @@
 //! River Raid on the desktop: window, picture, sound, keyboard and gamepads through SDL3 (the
 //! Rust port of port/game/river_raid.cpp and port/sdl/host_sdl3.cpp).
 //!
-//! usage: river_raid [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-nosound] [-seed N] [-bridge N] [-random N]
+//! usage (river_raid -help prints it with the keys: port/help/river_raid.txt):
+//! river_raid [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-nosound] [-seed N] [-bridge N] [-random N]
 //!   rom: the cartridge image; by default rom/River_Raid.rom is looked for next to the program,
 //!   in the current folder and up to three folders above it. The options are those of the C++
 //!   game (port/game/river_raid.cpp), as are the controls:
@@ -395,6 +396,10 @@ fn show(atari: &Atari, palette: &[u32; 256], pixels: &mut [u32], texture: &mut T
 
 fn main() {
 	let args: Vec<String> = std::env::args().collect();
+	if wants_help(&args) {
+		show_text("River Raid", include_str!("../../../port/help/river_raid.txt"));
+		return;
+	}
 	let mut pal = false;
 	let mut filter = Filter::Sharp;
 	let mut border = false;
@@ -500,7 +505,7 @@ fn main() {
 	}
 
 	if stats_on {
-		attach_console();
+		let _ = attach_console();
 	}
 	let rom_path = find_rom(&args);
 	let rom = Rom::load(&rom_path).unwrap_or_else(|| {

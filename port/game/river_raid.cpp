@@ -1,7 +1,8 @@
 // River Raid (Activision, 1982, Atari 8-bit), the game, C++ port (window, sound and input through
 // SDL: sdl/host.h).
 //
-// usage: river_raid [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-fullscreen_exclusive] [-stats] [-nosound] [-seed N] [-bridge N] [-random N]
+// usage (river_raid -help prints it with the keys: help/river_raid.txt):
+// river_raid [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-fullscreen_exclusive] [-stats] [-nosound] [-seed N] [-bridge N] [-random N]
 //   rom: the cartridge image; by default rom/River_Raid.rom is looked for in the current
 //   folder and up to three folders above it.
 //   -os file: an Atari OS ROM (10 KB or 16 KB) or its 1 KB font, for Atari's own letters;
@@ -69,6 +70,7 @@
 
 #include "host.h"
 #include "host_main.h"
+#include "river_raid_help.h"
 #include "sprite_render.h"
 
 namespace {
@@ -345,6 +347,12 @@ int main(int argc, char **argv) {
 	uint32_t seed = uint32_t(uint64_t(std::time(nullptr)) ^ host::Host::ticksNs());
 	uint32_t riverSeed = 0;            // -seed: 0 = the cartridge's river
 	int startBridge = 0;               // -bridge: 0 = the cartridge's starting bridges
+	for (int i = 1; i < argc; i++)   // -help: the options and the keys
+		if (!std::strcmp(argv[i], "-help") || !std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h") ||
+				!std::strcmp(argv[i], "-?") || !std::strcmp(argv[i], "/?")) {
+			host::Host::showText("River Raid", kHelp);
+			return 0;
+		}
 	for (int i = 1; i < argc; i++) {
 		if (!std::strcmp(argv[i], "-pal")) pal = palColours = true;
 		else if (!std::strcmp(argv[i], "-border")) border = true;
@@ -410,6 +418,7 @@ int main(int argc, char **argv) {
 		else window.setView(rr::kPictureLeft - kViewLeft, rr::kPictureTop - kViewTop, rr::kPictureWidth, rr::pictureHeight(pal));
 	};
 	showBorder();   // before open(): the window is made in the size of the part shown
+	if (showStats) host::Host::attachConsole();   // (Windows: the console it was started from)
 	if (!window.open("River Raid", kViewWidth, kViewHeight, tv.pixelAspect(), kScale, shotPath || !sound ? 0 : kSampleRate)) {
 		fail(window.error());
 		return 1;

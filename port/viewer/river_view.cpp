@@ -1,7 +1,8 @@
 // River viewer (window, sound and input through SDL: sdl/host.h): the game's attract mode, the flight over the river that the original
 // shows when nobody presses START.
 //
-// usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
+// usage (river_view -help prints it with the keys: help/river_view.txt):
+// river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
 //   rom: path to the cartridge image; by default rom/River_Raid.rom is looked for in the
 //   current folder and up to three folders above it.
 //   -os file: an Atari OS ROM (10 KB or 16 KB) or its 1 KB font, for Atari's own letters;
@@ -19,6 +20,7 @@
 //   -renderer NAME: SDL's render driver (direct3d11, direct3d12, vulkan, opengl, metal, gpu,
 //   software...; -stats shows the one in use). On a machine with two GPUs direct3d12 and gpu
 //   take the high-performance one, direct3d11 (Windows' default) the first Windows lists.
+//   -fullscreen: start in full screen (F switches)
 //   -sound: the attract mode with sound (M switches): see the key M
 //   -stats: once a second the display's rate, how the loop is paced, the frames run and the
 //   pictures shown a second, the time present() takes (to stderr)
@@ -76,6 +78,7 @@
 
 #include "host.h"
 #include "host_main.h"
+#include "river_view_help.h"
 #include "sprite_render.h"
 
 namespace {
@@ -575,6 +578,7 @@ int main(int argc, char **argv) {
 	host::Filter filter = host::Filter::Sharp;   // -filter (L switches)
 	bool showStats = false;    // -stats: the display's rate, frames and pictures a second, to stderr
 	bool sound = false;        // -sound: the attract mode with sound (M switches)
+	bool fullscreen = false;   // -fullscreen: start in full screen
 	bool gpu = true;           // -render buffer|sprites: the river area by the GPU's sprites (the default) or into the pixels (G switches)
 	long checkRender = 0;      // testing: -check_render N: N frames drawn both ways, compared
 	bool border = false;       // -border: the whole frame with its black border (O switches)
@@ -586,10 +590,17 @@ int main(int argc, char **argv) {
 	uint32_t seed = uint32_t(host::Host::ticksNs() ^ uint64_t(std::time(nullptr)));   // like POKEY at power-on
 	uint32_t riverSeed = 0;            // -seed: 0 = the cartridge's river
 	int startBridge = 0;               // -bridge: 0 = the cartridge's starting bridges
+	for (int i = 1; i < argc; i++)   // -help: the options and the keys
+		if (!std::strcmp(argv[i], "-help") || !std::strcmp(argv[i], "--help") || !std::strcmp(argv[i], "-h") ||
+				!std::strcmp(argv[i], "-?") || !std::strcmp(argv[i], "/?")) {
+			host::Host::showText("River Raid river viewer", kHelp);
+			return 0;
+		}
 	for (int i = 1; i < argc; i++) {
 		if (!std::strcmp(argv[i], "-pal")) pal = palColours = true;
 		else if (!std::strcmp(argv[i], "-border")) border = true;
 		else if (!std::strcmp(argv[i], "-sound")) sound = true;
+		else if (!std::strcmp(argv[i], "-fullscreen")) fullscreen = true;
 		else if (!std::strcmp(argv[i], "-render") && i + 1 < argc) gpu = std::strcmp(argv[++i], "buffer") != 0;
 		else if (!std::strcmp(argv[i], "-check_render") && i + 1 < argc) checkRender = std::atol(argv[++i]);
 		else if (!std::strcmp(argv[i], "-stats")) showStats = true;
@@ -641,10 +652,12 @@ int main(int argc, char **argv) {
 		else window.setView(rr::kPictureLeft - kViewLeft, rr::kPictureTop - kViewTop, rr::kPictureWidth, rr::pictureHeight(pal));
 	};
 	showBorder();   // before open(): the window is made in the size of the part shown
+	if (showStats) host::Host::attachConsole();   // (Windows: the console it was started from)
 	if (!window.open("River Raid", kViewWidth, kViewHeight, tv.pixelAspect(), kScale, shotPath ? 0 : kSampleRate)) {
 		fail(window.error());
 		return 1;
 	}
+	if (fullscreen && !shotPath) window.setFullscreen(true);
 
 	uint32_t palette[256];
 	auto makePalette = [&]() {

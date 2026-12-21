@@ -6,6 +6,15 @@
 #include <switch.h>
 #endif
 
+#ifdef _WIN32   // AttachConsole (Host::attachConsole)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -588,6 +597,32 @@ std::string Host::basePath() {
 	std::string s = path;
 	SDL_free(path);
 	return s;
+}
+
+bool Host::attachConsole() {
+#if defined(_WIN32) && (!defined(WINAPI_FAMILY) || WINAPI_FAMILY == WINAPI_FAMILY_DESKTOP_APP)
+	static int attached = -1;
+	if (attached < 0) {
+		attached = AttachConsole(ATTACH_PARENT_PROCESS) ? 1 : 0;
+		if (attached) {
+			FILE *f = nullptr;
+			freopen_s(&f, "CONOUT$", "w", stdout);
+			freopen_s(&f, "CONOUT$", "w", stderr);
+		}
+	}
+	return attached == 1;
+#else
+	return true;
+#endif
+}
+
+void Host::showText(const char *title, const char *text) {
+	if (attachConsole()) {
+		std::fputs(text, stdout);
+		std::fflush(stdout);
+	} else {
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, title, text, nullptr);
+	}
 }
 
 void Host::showError(const char *title, const std::string &message) {

@@ -101,20 +101,39 @@ fn fit_height_to(window: &mut sdl3::video::Window, w: u32, v: (usize, usize, usi
 	let _ = window.set_size(w, (w as f64 * v.3 as f64 / (v.2 as f64 * aspect) + 0.5) as u32);
 }
 
-/// Windows: the console of the program that started this one, for -stats' lines (a program with
-/// windows has none of its own).
+/// Windows: the console of the program that started this one, for -stats' lines and -help (a
+/// program with windows has none of its own). True if there is one (elsewhere always).
 #[cfg(windows)]
-pub fn attach_console() {
+pub fn attach_console() -> bool {
 	extern "system" {
 		fn AttachConsole(process: u32) -> i32;
 	}
 	const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
-	unsafe {
-		AttachConsole(ATTACH_PARENT_PROCESS);
-	}
+	static ATTACHED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+	*ATTACHED.get_or_init(|| unsafe { AttachConsole(ATTACH_PARENT_PROCESS) != 0 })
 }
 #[cfg(not(windows))]
-pub fn attach_console() {}
+pub fn attach_console() -> bool {
+	true
+}
+
+/// Whether the command line asks for -help.
+pub fn wants_help(args: &[String]) -> bool {
+	args.iter().skip(1).any(|a| matches!(a.as_str(), "-help" | "--help" | "-h" | "-?" | "/?"))
+}
+
+/// Text for the command line (-help): to standard output (Windows: the console the program was
+/// started from), or in a message box when there is no console.
+pub fn show_text(title: &str, text: &str) {
+	if attach_console() {
+		use std::io::Write;
+		let mut out = std::io::stdout();
+		let _ = out.write_all(text.as_bytes());
+		let _ = out.flush();
+	} else {
+		let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::INFORMATION, title, text, None);
+	}
+}
 
 /// The part of the screen buffer shown: x, y, width, height.
 pub fn view(border: bool, pal: bool) -> (usize, usize, usize, usize) {

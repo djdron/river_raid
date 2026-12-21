@@ -1,0 +1,55 @@
+River Raid river viewer: the game's attract mode, the flight over the river, which can be
+paused, sped up, flown backwards and looked back at.
+
+usage: river_view [rom] [options]
+
+  rom                    the cartridge image; by default rom/River_Raid.rom is looked for in
+                         the current folder and up to three folders above it
+  -os FILE               an Atari OS ROM (10 KB or 16 KB) or its 1 KB font, for Atari's own
+                         letters; without it the AltirraOS font is used
+  -pal                   a PAL machine (Europe): 49.86 frames a second, its panel layout and
+                         colours
+  -colours ntsc|pal      the colours of an NTSC or a PAL machine
+  -palette altirra|atari800
+                         the colour model: Altirra's (default) or atari800's
+  -border                the whole frame with its black border, not just the game's picture
+  -filter sharp|nearest|linear
+                         how the picture is scaled to the window: sharp (default: a whole
+                         number, then smoothly to fit), nearest (blocky) or linear (blurred)
+  -render sprites|buffer the picture put together on the GPU from textures (sprites, default)
+                         or drawn pixel by pixel into the screen buffer (buffer); the same
+                         picture either way
+  -renderer NAME         SDL's render driver: direct3d11, direct3d12, vulkan, opengl, metal,
+                         gpu, software...; with two GPUs direct3d12 and gpu take the
+                         high-performance one, direct3d11 (Windows' default) the first listed
+  -fullscreen            start in full screen
+  -sound                 with sound (tank shells, helicopter missiles, a plane's engine; the
+                         original's attract mode is silent)
+  -stats                 once a second: the display's rate, frames and pictures a second, the
+                         time drawing takes
+  -seed N                another river: game 1's river starts from generator state N
+                         (1..16777215)
+  -bridge N              fly to bridge N (1..99999) first, then show it as the flight from the
+                         start would
+  -random N              start of the random counter (otherwise taken from the clock)
+  -help, -h              this text
+
+Testing:
+  -shot FILE.bmp:N       save frame N as a picture (FILE.raw: the screen buffer) and quit
+  -check_render N        N frames drawn both ways (-render), compared pixel by pixel; exits
+                         with 1 if any differ
+
+Keys:
+  Space                  pause / continue
+  Up / Down              faster / slower, through a stop to flying backwards (x1/4 .. x16)
+  mouse wheel            scroll along the river by hand (PgUp / PgDn: by a screen)
+  Backspace              back to the newest line, normal speed
+  B / Shift+B            next / previous bridge; with Alt 10 bridges, with Ctrl 100
+  Home                   to bridge 1, the start of the river
+  F1 / F2 / F3           sound test: explosion / firing / score sound
+  F                      full screen; Esc leaves it
+  C / V                  NTSC / PAL colours; Altirra / atari800 colour model
+  O                      the game's picture only / the whole frame with its border
+  L                      scaling: sharp / nearest / linear
+  G                      the picture on the GPU from textures / pixel by pixel
+  M                      sound on / off

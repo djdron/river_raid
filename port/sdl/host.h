@@ -143,6 +143,13 @@ public:
 	static uint64_t ticksNs();
 	static void delayNs(uint64_t ns);
 	static void showError(const char *title, const std::string &message);
+	// Text for the command line (-help): to standard output; on Windows, where a program with
+	// windows has no console of its own, to the console it was started from, or in a message
+	// box when there is none.
+	static void showText(const char *title, const char *text);
+	// Windows: standard output and error to the console the program was started from, if any
+	// (for -stats); elsewhere nothing to do. True if there is one.
+	static bool attachConsole();
 	// The folder of the program (on UWP: the app's installed package), ending in a separator;
 	// empty if unknown.
 	static std::string basePath();

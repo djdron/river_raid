@@ -4,7 +4,8 @@
 //! when nobody presses START (the Rust port of port/viewer/river_view.cpp; how it works, its
 //! options and its keys are described there).
 //!
-//! usage: river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
+//! usage (river_view -help prints it with the keys: port/help/river_view.txt):
+//! river_view [rom] [-os file] [-pal] [-colours ntsc|pal] [-palette altirra|atari800] [-border] [-filter sharp|nearest|linear] [-renderer NAME] [-fullscreen] [-sound] [-stats] [-seed N] [-bridge N] [-random N]
 //!
 //! Keys: Space pause; Up / Down faster / slower, through a stop to flying backwards; mouse wheel
 //! or PgUp / PgDn along the river by hand; Backspace back to the newest line; B / Shift+B next /
@@ -677,6 +678,10 @@ const NORMAL_SPEED: usize = 10;
 
 fn main() {
 	let args: Vec<String> = std::env::args().collect();
+	if wants_help(&args) {
+		show_text("River Raid river viewer", include_str!("../../../port/help/river_view.txt"));
+		return;
+	}
 	let mut pal = false;
 	let mut filter = Filter::Sharp;
 	let mut sound = false;
@@ -780,7 +785,7 @@ fn main() {
 	}
 
 	if stats {
-		attach_console();
+		let _ = attach_console();
 	}
 	let rom_path = find_rom(&args);
 	let rom = Rom::load(&rom_path).unwrap_or_else(|| {
