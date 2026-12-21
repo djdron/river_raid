@@ -272,9 +272,10 @@ void SpriteRender::drawDecorations(Host &host, const Frame &f, const uint32_t pa
 		decoPictures(host);
 	}
 	int atlas = 0;
-	// the colours' atlases: the edge and the water, the flashing water, black
-	static constexpr uint8_t kDecoEdge[3] = {rr::Game::kColourEdge, rr::Game::kColourEdge, 0},
-		kDecoWater[3] = {rr::Game::kColourWater, rr::Game::kColourWaterFlash, 0};
+	uint32_t mod = 0xFFFFFF;
+	// the colours' atlases: the edge and the water, the flashing water
+	static constexpr uint8_t kDecoEdge[2] = {rr::Game::kColourEdge, rr::Game::kColourEdge},
+		kDecoWater[2] = {rr::Game::kColourWater, rr::Game::kColourWaterFlash};
 	if (decoIndexed_) {
 		const uint32_t argb[4] = {0, 0xFF000000u | palette[0], 0xFF000000u | palette[f.colourEdge], 0xFF000000u | palette[f.colourWater]};
 		if (std::memcmp(argb, decoPalette_, sizeof argb)) {
@@ -285,12 +286,16 @@ void SpriteRender::drawDecorations(Host &host, const Frame &f, const uint32_t pa
 		}
 	} else {
 		if (decoDrawnHash_ != paletteHash_) {   // at the start, and for another palette
-			for (int a = 0; a < 3; a++) decoColours(host, a, kDecoEdge[a], kDecoWater[a], palette);
+			for (int a = 0; a < 2; a++) decoColours(host, a, kDecoEdge[a], kDecoWater[a], palette);
 			decoDrawnHash_ = paletteHash_;
 		}
 		atlas = -1;
-		for (int a = 0; a < 3; a++)
+		for (int a = 0; a < 2; a++)
 			if (f.colourEdge == kDecoEdge[a] && f.colourWater == kDecoWater[a]) atlas = a;
+		if (!f.colourEdge && !f.colourWater) {   // the screen being cleared: black
+			atlas = 0;
+			mod = 0;
+		}
 		if (atlas < 0) {
 			char text[120];
 			std::snprintf(text, sizeof text, "GPU sprites: no decorations' atlas for the edge $%02X and the water $%02X.", f.colourEdge,
@@ -325,7 +330,8 @@ void SpriteRender::drawDecorations(Host &host, const Frame &f, const uint32_t pa
 		const int rowTop = f.lines[size_t(k)].decoRow;   // the run's top line's row
 		const int w = 8 * std::min<int>(d.width, rr::kLineBytes - d.pos);
 		if (w > 0)
-			host.layerTexture(decoAtlas_[atlas], 1, pic->y + (pic->rows - 1 - rowTop), w, end - k, 8 * d.pos - viewLeft, top + k, w, end - k);
+			host.layerTexture(decoAtlas_[atlas], 1, pic->y + (pic->rows - 1 - rowTop), w, end - k, 8 * d.pos - viewLeft, top + k, w, end - k,
+					mod);
 		k = end;
 	}
 }

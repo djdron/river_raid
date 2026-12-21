@@ -223,9 +223,10 @@ struct DecoPicture {
 }
 
 /// The decorations' colours' atlases: the edge and the water, the flashing water (a hit
-/// bridge), black (the screen being cleared).
-const DECO_EDGE: [u8; 3] = [COLOUR_EDGE, COLOUR_EDGE, 0];
-const DECO_WATER: [u8; 3] = [COLOUR_WATER, COLOUR_WATER_FLASH, 0];
+/// bridge). While the screen is cleared (all colours 0) the first, made black by the colour
+/// modulation (colour 0 is black in every palette).
+const DECO_EDGE: [u8; 2] = [COLOUR_EDGE, COLOUR_EDGE];
+const DECO_WATER: [u8; 2] = [COLOUR_WATER, COLOUR_WATER_FLASH];
 
 struct White {
 	shape: u16,
@@ -269,11 +270,11 @@ pub struct SpriteRender<'r, 't> {
 	/// another, 8 pixels a byte, its last row at the top (the bitmap's first row is the lowest),
 	/// a border of its own edge's pixels around it; the dots' values: 0 transparent (the bank's
 	/// dots: the bank's colour of each line under them), 1 black, 2 the edge, 3 the water. With
-	/// palette textures one atlas, its palette the frame's colours; else three of colours, all
+	/// palette textures one atlas, its palette the frame's colours; else two of colours, both
 	/// made at the start (DECO_EDGE, DECO_WATER); drawn again only for another palette
 	/// (deco_drawn: its hash).
 	deco_tried: bool,
-	deco_atlas: [Option<Texture<'t>>; 3],
+	deco_atlas: [Option<Texture<'t>>; 2],
 	deco_palette: *mut sdl3::sys::pixels::SDL_Palette,
 	deco_argb: Option<[u32; 4]>,
 	deco_drawn: Option<u32>,
@@ -323,7 +324,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			obj_indices: Vec::new(),
 			obj_drawn: 0,
 			deco_tried: false,
-			deco_atlas: [None, None, None],
+			deco_atlas: [None, None],
 			deco_palette: std::ptr::null_mut(),
 			deco_argb: None,
 			deco_drawn: None,
@@ -591,15 +592,16 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		}
 	}
 
-	/// The decorations' atlas for this frame (made the first time, its colours set): which one.
-	fn deco_atlas_for(&mut self, f: &Frame, palette: &[u32; 256]) -> Option<usize> {
+	/// The decorations' atlas for this frame (made the first time, its colours set): which one,
+	/// and whether it is drawn black.
+	fn deco_atlas_for(&mut self, f: &Frame, palette: &[u32; 256]) -> Option<(usize, bool)> {
 		if !self.deco_tried {
 			self.deco_tried = true;
 			if let Some((t, p)) = self.indexed_texture(DECO_ATLAS_WIDTH as u32, DECO_ATLAS_HEIGHT as u32, false) {
 				self.deco_atlas[0] = Some(t);
 				self.deco_palette = p;
 			} else {
-				for a in 0..3 {
+				for a in 0..2 {
 					self.deco_atlas[a] = self.texture(DECO_ATLAS_WIDTH as u32, DECO_ATLAS_HEIGHT as u32, false);
 				}
 			}
@@ -619,22 +621,26 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				Self::set_palette(self.deco_palette, &all);
 				self.deco_argb = Some(argb);
 			}
-			return Some(0);
+			return Some((0, false));
 		}
 		if self.deco_drawn != Some(self.palette_hash) {
 			// at the start, and for another palette
-			for a in 0..3 {
+			for a in 0..2 {
 				self.deco_colours_draw(a, DECO_EDGE[a], DECO_WATER[a], palette);
 			}
 			self.deco_drawn = Some(self.palette_hash);
 		}
-		let Some(atlas) = (0..3).find(|&a| f.colour_edge == DECO_EDGE[a] && f.colour_water == DECO_WATER[a]) else {
+		if f.colour_edge == 0 && f.colour_water == 0 {
+			// the screen being cleared: black
+			return Some((0, true));
+		}
+		let Some(atlas) = (0..2).find(|&a| f.colour_edge == DECO_EDGE[a] && f.colour_water == DECO_WATER[a]) else {
 			fail_text(&format!(
 				"GPU sprites: no decorations' atlas for the edge ${:02X} and the water ${:02X}.",
 				f.colour_edge, f.colour_water
 			));
 		};
-		Some(atlas)
+		Some((atlas, false))
 	}
 
 	/// The decorations over the ring: each run of lines showing the same decoration's rows (a
@@ -936,9 +942,15 @@ impl<'r, 't> SpriteRender<'r, 't> {
 					let _ = c.copy(ring, FRect::new(vl, 0.0, width, rest), FRect::new(0.0, top as f32 + part, width, rest));
 				}
 			}
-			if let Some(t) = deco_atlas.and_then(|a| self.deco_atlas[a].as_ref()) {
-				for &(src, dst) in &deco_draws {
-					let _ = c.copy(t, src, dst);
+			if let Some((a, black)) = deco_atlas {
+				if let Some(t) = self.deco_atlas[a].as_mut() {
+					if black {
+						t.set_color_mod(0, 0, 0);
+					}
+					for &(src, dst) in &deco_draws {
+						let _ = c.copy(t, src, dst);
+					}
+					t.set_color_mod(255, 255, 255);
 				}
 			}
 			if let Some(t) = self.obj_atlas.as_ref() {
@@ -1053,7 +1065,7 @@ impl Drop for SpriteRender<'_, '_> {
 	fn drop(&mut self) {
 		self.ring = None; // (the textures first, then their palettes)
 		self.obj_atlas = None;
-		self.deco_atlas = [None, None, None];
+		self.deco_atlas = [None, None];
 		for p in [self.ring_palette, self.obj_palette, self.deco_palette] {
 			if !p.is_null() {
 				unsafe { sdl3::sys::pixels::SDL_DestroyPalette(p) };
