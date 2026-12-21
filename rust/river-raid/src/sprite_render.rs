@@ -10,10 +10,10 @@
 //!
 //! all in the order draw_river() draws them, clipped to the river's area, into a target texture
 //! the picture's size. Below the river, what draw_status_bar() draws, the same way: the panel's
-//! grey, the fuel needle and the logo's rows as filled rectangles, the panel's 3 rows of
-//! characters as a texture drawn again when a character changes, the scrolling line as a
-//! texture of its 25 characters drawn again when it moves on by a character, shown at the fine
-//! scroll; so the pixels are not needed for the picture at all. capture() and capture_status()
+//! grey, the fuel needle and the logo's rows as filled rectangles, each character of the
+//! panel's 3 rows and of the scrolling line copied from an atlas of its character set (every
+//! character in each of its colours, drawn once), as ANTIC draws text from character codes, the
+//! line at its fine scroll; so the pixels are not needed for the picture at all. capture() and capture_status()
 //! take what the frame shows when draw_river() and draw_status_bar() would draw it (the game
 //! goes on before the picture is drawn, and a reset clears the river).
 
@@ -177,8 +177,8 @@ pub fn capture_status(panel: &[u8; PANEL_BYTES], fuel: u8, scroller: &Scroller, 
 	*s = Status { valid: true, panel: *panel, fuel, scroller: *scroller, logo_x, pal };
 }
 
-const PANEL_WIDTH: usize = 20 * 16;
-const SCROLLER_WIDTH: usize = SCROLLER_CHARS * 16;
+/// An atlas of a character set: the 64 characters in a row, 16 x 8 each, a row for each colour.
+const ATLAS_WIDTH: usize = 64 * 16;
 
 /// A row of mode 6 characters into `out` (a picture `width` wide, 2 pixels a colour clock),
 /// 8 rows from row y; set pixels in their colours, the rest transparent.
@@ -230,10 +230,11 @@ pub struct SpriteRender<'r, 't> {
 	scratch: Vec<u32>,
 	charsets: Charsets,
 	/// the panel's characters (3 rows) and the scrolling line's: textures and what they hold
-	panel: Option<Texture<'t>>,
-	panel_shown: Option<[u8; PANEL_BYTES]>,
-	scroller: Option<Texture<'t>>,
-	scroller_shown: Option<u8>,
+	/// the atlases of the panel's characters (codes 0-255: 4 colours) and the scrolling line's
+	/// (codes 0-63, one colour); drawn again for another palette
+	panel_atlas: Option<Texture<'t>>,
+	scroller_atlas: Option<Texture<'t>>,
+	atlases_valid: bool,
 }
 
 fn bytes(p: &[u32]) -> Vec<u8> {
@@ -257,10 +258,9 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			layers: None,
 			scratch: Vec::new(),
 			charsets,
-			panel: None,
-			panel_shown: None,
-			scroller: None,
-			scroller_shown: None,
+			panel_atlas: None,
+			atlases_valid: false,
+			scroller_atlas: None,
 		}
 	}
 
@@ -309,8 +309,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		if self.ring_palette.is_null() {
 			self.ring_keys.iter_mut().for_each(|k| *k = None); // (indices: only the palette changes)
 		}
-		self.panel_shown = None;
-		self.scroller_shown = None;
+		self.atlases_valid = false;
 		// the objects' pictures carry their colours: made again
 		let keys: Vec<PictureKey> = self.pictures.keys().copied().filter(|k| !k.3).collect();
 		for k in keys {
@@ -485,35 +484,28 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				self.ring_colours = Some(colours);
 			}
 		}
-		// the panel's and the scrolling line's characters
+		// the atlases of the panel's and the scrolling line's characters
 		if st.valid {
-			if self.panel.is_none() {
-				self.panel = self.texture(PANEL_WIDTH as u32, 24, false);
+			if self.panel_atlas.is_none() {
+				self.panel_atlas = self.texture(ATLAS_WIDTH as u32, 32, false);
+				self.scroller_atlas = self.texture(ATLAS_WIDTH as u32, 8, false);
+				self.atlases_valid = false;
 			}
-			if self.panel_shown != Some(st.panel) {
-				let mut out = vec![0u32; PANEL_WIDTH * 24];
-				for r in 0..3 {
-					mode6(&mut out, PANEL_WIDTH, 8 * r, &st.panel[r * 20..r * 20 + 20], &self.charsets.panel, &PANEL_COLOURS, palette);
+			if !self.atlases_valid {
+				let codes: Vec<u8> = (0..=255).collect();
+				let mut out = vec![0u32; ATLAS_WIDTH * 32];
+				for r in 0..4 {
+					mode6(&mut out, ATLAS_WIDTH, 8 * r, &codes[64 * r..64 * r + 64], &self.charsets.panel, &PANEL_COLOURS, palette);
 				}
-				if let Some(t) = self.panel.as_mut() {
-					let _ = t.update(None, &bytes(&out), PANEL_WIDTH * 4);
+				if let Some(t) = self.panel_atlas.as_mut() {
+					let _ = t.update(None, &bytes(&out), ATLAS_WIDTH * 4);
 				}
-				self.panel_shown = Some(st.panel);
-			}
-			if self.scroller.is_none() {
-				self.scroller = self.texture(SCROLLER_WIDTH as u32, 8, false);
-			}
-			if self.scroller_shown != Some(st.scroller.text_lo) {
-				let mut text = [0u8; SCROLLER_CHARS];
-				for (i, t) in text.iter_mut().enumerate() {
-					*t = self.rom.scroller_text(st.scroller.text_lo as u32 + i as u32);
+				let mut out = vec![0u32; ATLAS_WIDTH * 8];
+				mode6(&mut out, ATLAS_WIDTH, 0, &codes[..64], &self.charsets.scroller, &[SCROLLER_COLOUR; 4], palette);
+				if let Some(t) = self.scroller_atlas.as_mut() {
+					let _ = t.update(None, &bytes(&out), ATLAS_WIDTH * 4);
 				}
-				let mut out = vec![0u32; SCROLLER_WIDTH * 8];
-				mode6(&mut out, SCROLLER_WIDTH, 0, &text, &self.charsets.scroller, &[SCROLLER_COLOUR; 4], palette);
-				if let Some(t) = self.scroller.as_mut() {
-					let _ = t.update(None, &bytes(&out), SCROLLER_WIDTH * 4);
-				}
-				self.scroller_shown = Some(st.scroller.text_lo);
+				self.atlases_valid = true;
 			}
 		}
 		// the pictures needed, made first (the drawing below only borrows them)
@@ -594,10 +586,16 @@ impl<'r, 't> SpriteRender<'r, 't> {
 					0x06,
 				);
 				fill(c, 2 * (needle_position(st.fuel) - 32) - view_left, layout.needle_top as i32, 4, 10, 0x1E);
-				if let Some(t) = self.panel.as_ref() {
+				// a character: its code's place in an atlas, to column x of row y
+				let character = |c: &mut WindowCanvas, atlas: &Texture, code: u8, x: i32, y: usize| {
+					let src = FRect::new(((code & 0x3F) as usize * 16) as f32, ((code >> 6) as usize * 8) as f32, 16.0, 8.0);
+					let _ = c.copy(atlas, src, FRect::new((x - view_left) as f32, y as f32, 16.0, 8.0));
+				};
+				if let Some(t) = self.panel_atlas.as_ref() {
 					for (r, &row) in layout.rows.iter().enumerate() {
-						let src = FRect::new(0.0, (8 * r) as f32, PANEL_WIDTH as f32, 8.0);
-						let _ = c.copy(t, src, FRect::new((NORMAL_LEFT - view_left) as f32, row as f32, PANEL_WIDTH as f32, 8.0));
+						for col in 0..20 {
+							character(c, t, st.panel[r * 20 + col], NORMAL_LEFT + 16 * col as i32, row);
+						}
 					}
 				}
 				for k in 0..7 {
@@ -606,13 +604,13 @@ impl<'r, 't> SpriteRender<'r, 't> {
 					fill(c, 2 * (st.logo_x as i32 - 32) - view_left, y, 48, 1, colour);
 					fill(c, 2 * ((st.logo_x as i32 + 0x15 - k) as u8 as i32 - 32) - view_left, y, 16, 1, colour);
 				}
-				if let Some(t) = self.scroller.as_ref() {
-					let x = 2 + 2 * st.scroller.fine_scroll as i32 - view_left;
-					let _ = c.copy(
-						t,
-						FRect::new(0.0, 0.0, SCROLLER_WIDTH as f32, 8.0),
-						FRect::new(x as f32, layout.scroller_top as f32, SCROLLER_WIDTH as f32, 8.0),
-					);
+				if let Some(t) = self.scroller_atlas.as_ref() {
+					// (one colour: the codes' bits 7-6 do not matter)
+					for i in 0..SCROLLER_CHARS {
+						let code = self.rom.scroller_text(st.scroller.text_lo as u32 + i as u32) & 0x3F;
+						let x = 2 + 2 * st.scroller.fine_scroll as i32 + 16 * i as i32;
+						character(c, t, code, x, layout.scroller_top);
+					}
 				}
 			}
 		});

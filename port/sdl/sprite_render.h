@@ -12,10 +12,9 @@
 // all in the order drawRiver() draws them, clipped to the river's area. Below it, what
 // drawStatusBar() draws (src/status_bar.h), the same way:
 // - the panel's grey, the fuel needle and the logo's rows: filled rectangles;
-// - the panel's 3 rows of characters: a texture, drawn again when a character changes (the
-//   score, the lives, the bridge);
-// - the scrolling line: a texture of its 25 characters, drawn again when the line moves on by
-//   a character (every 8 frames in the attract mode), shown at the fine scroll.
+// - the panel's 3 rows of characters and the scrolling line's 25: each character copied from an
+//   atlas of its character set (every character in each of its colours, drawn once), as ANTIC
+//   draws text from character codes; the line at its fine scroll.
 // So the host's pixels are not needed for the picture at all.
 //
 // capture() takes what the frame shows where drawRiver() would draw it (Game::afterDisplay):
@@ -126,12 +125,12 @@ private:
 	};
 	std::map<std::tuple<uint16_t, uint16_t, int, bool>, Picture> pictures_;
 	std::vector<uint32_t> scratch_;
-	// the panel's characters (3 rows) and the scrolling line's: their textures and what they hold
-	int panelTexture_ = -1, scrollerTexture_ = -1;
-	bool panelValid_ = false, scrollerValid_ = false;
-	uint8_t panelShown_[rr::kPanelBytes] = {};
-	const rr::Charsets *panelCharsets_ = nullptr, *scrollerCharsets_ = nullptr;
-	uint8_t scrollerShown_ = 0;
+	// the atlases of the panel's and the scrolling line's characters: the 64 characters in a
+	// row, 16 x 8 each, in a row of each colour (the panel's 4 by bits 7-6 of a code; the line's
+	// 1); drawn again for another palette
+	int panelAtlas_ = -1, scrollerAtlas_ = -1;
+	bool atlasesValid_ = false;
+	const rr::Charsets *atlasCharsets_ = nullptr;
 };
 
 }  // namespace host
