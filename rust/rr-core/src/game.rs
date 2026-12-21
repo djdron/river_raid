@@ -20,6 +20,12 @@ use crate::sound::{self, AttractSound, PokeyRegs, SoundContext, Sounds};
 use crate::status_bar::{Scroller, PANEL_BYTES};
 use crate::world::{World, WorldState};
 
+/// The edge's and the water's colours, the water's while a hit bridge flashes (all 0 while the
+/// screen is cleared).
+pub const COLOUR_EDGE: u8 = 0x20;
+pub const COLOUR_WATER: u8 = 0x84;
+pub const COLOUR_WATER_FLASH: u8 = 0x42;
+
 /// Collision results of one frame: the slot of the object hit ($FF = none). $1A-$22.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Collisions {
@@ -170,8 +176,8 @@ impl Default for State {
 			scroller: Scroller::default(),
 			logo_shown: 0,
 			colour_bank: 0xD6,
-			colour_edge: 0x20,
-			colour_water: 0x84,
+			colour_edge: COLOUR_EDGE,
+			colour_water: COLOUR_WATER,
 			pokey: PokeyRegs::default(),
 			hit: Collisions::default(),
 			sprites_shown: false,
@@ -680,14 +686,14 @@ impl<'r> Game<'r> {
 		}
 		self.sound_driver(random);
 		self.st.console.count_frame();
-		self.st.colour_water = 0x84;
+		self.st.colour_water = COLOUR_WATER;
 		if !self.st.console.paused() && self.st.bridge_flash != 0 {
 			if self.st.bridge_flash & 1 != 0 {
-				self.st.colour_water = 0x42;
+				self.st.colour_water = COLOUR_WATER_FLASH;
 			}
 			self.st.bridge_flash -= 1;
 		}
-		self.st.colour_edge = 0x20;
+		self.st.colour_edge = COLOUR_EDGE;
 		self.st.colour_bank = bank_colour(&self.world.gen.s, &self.world.objects);
 		if self.st.console.screen_on == 0 {
 			self.st.colour_bank = 0;

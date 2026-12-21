@@ -272,6 +272,9 @@ void SpriteRender::drawDecorations(Host &host, const Frame &f, const uint32_t pa
 		decoPictures(host);
 	}
 	int atlas = 0;
+	// the colours' atlases: the edge and the water, the flashing water, black
+	static constexpr uint8_t kDecoEdge[3] = {rr::Game::kColourEdge, rr::Game::kColourEdge, 0},
+		kDecoWater[3] = {rr::Game::kColourWater, rr::Game::kColourWaterFlash, 0};
 	if (decoIndexed_) {
 		const uint32_t argb[4] = {0, 0xFF000000u | palette[0], 0xFF000000u | palette[f.colourEdge], 0xFF000000u | palette[f.colourWater]};
 		if (std::memcmp(argb, decoPalette_, sizeof argb)) {
@@ -281,18 +284,20 @@ void SpriteRender::drawDecorations(Host &host, const Frame &f, const uint32_t pa
 			std::memcpy(decoPalette_, argb, sizeof argb);
 		}
 	} else {
-		decoFrames_++;
+		if (decoDrawnHash_ != paletteHash_) {   // at the start, and for another palette
+			for (int a = 0; a < 3; a++) decoColours(host, a, kDecoEdge[a], kDecoWater[a], palette);
+			decoDrawnHash_ = paletteHash_;
+		}
 		atlas = -1;
-		for (int a = 0; a < 2; a++) {
-			const DecoColours &c = decoColours_[a];
-			if (c.valid && c.edge == f.colourEdge && c.water == f.colourWater && c.paletteHash == paletteHash_) atlas = a;
+		for (int a = 0; a < 3; a++)
+			if (f.colourEdge == kDecoEdge[a] && f.colourWater == kDecoWater[a]) atlas = a;
+		if (atlas < 0) {
+			char text[120];
+			std::snprintf(text, sizeof text, "GPU sprites: no decorations' atlas for the edge $%02X and the water $%02X.", f.colourEdge,
+					f.colourWater);
+			Host::showError("River Raid", text);
+			std::exit(1);
 		}
-		if (atlas < 0) {   // the one used longer ago drawn again
-			atlas = !decoColours_[0].valid || (decoColours_[1].valid && decoColours_[0].used <= decoColours_[1].used) ? 0 : 1;
-			decoColours(host, atlas, f.colourEdge, f.colourWater, palette);
-			decoColours_[atlas] = {f.colourEdge, f.colourWater, paletteHash_, true, 0};
-		}
-		decoColours_[atlas].used = decoFrames_;
 	}
 	if (decoAtlas_[atlas] < 0) return;
 	const int top = kRiverFirstLine - 8;

@@ -155,19 +155,13 @@ private:
 	// another, 8 pixels a byte, its last row at the top (the bitmap's first row is the lowest),
 	// a border of its own edge's pixels around it; the dots' values: 0 transparent (the bank's
 	// dots: the bank's colour of each line under them), 1 black, 2 the edge, 3 the water. With
-	// palette textures one atlas, its palette the frame's colours; else two of colours (the
-	// water flashes between two), each drawn for an edge and a water colour and a palette, the
-	// one used longer ago drawn again when neither is the frame's.
+	// palette textures one atlas, its palette the frame's colours; else three of colours, all
+	// made at the start: the edge and the water, the edge and the flashing water (a hit
+	// bridge), all black (the screen being cleared); drawn again only for another palette.
 	static constexpr int kDecoAtlasWidth = 128, kDecoAtlasHeight = 128;
 	bool decoTried_ = false, decoIndexed_ = false;
-	int decoAtlas_[2] = {-1, -1};
-	struct DecoColours {
-		uint8_t edge = 0, water = 0;
-		uint32_t paletteHash = 0;
-		bool valid = false;
-		long used = 0;
-	} decoColours_[2];
-	long decoFrames_ = 0;
+	int decoAtlas_[3] = {-1, -1, -1};
+	uint32_t decoDrawnHash_ = 0;            // the palette the colours' atlases were drawn in
 	uint32_t decoPalette_[4] = {};
 	std::vector<uint8_t> decoIndices_;
 	struct DecoPicture {

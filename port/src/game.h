@@ -128,6 +128,9 @@ public:
 	// The river's colours the VBI set (COLPF0-2: bank, edge, water), and whether the sprites
 	// are shown this frame: what drawRiver() draws with (for drawing it otherwise, the GPU's
 	// sprites: sdl/sprite_render.h)
+	// (the edge's and the water's colours, the water's while a hit bridge flashes; all 0 while
+	// the screen is cleared)
+	static constexpr uint8_t kColourEdge = 0x20, kColourWater = 0x84, kColourWaterFlash = 0x42;
 	uint8_t colourBank() const { return colourBank_; }
 	uint8_t colourEdge() const { return colourEdge_; }
 	uint8_t colourWater() const { return colourWater_; }
@@ -245,7 +248,7 @@ private:
 	Scroller scroller_;           // $3FB3/$26/$27 the scrolling line below the panel (VBI B44B)
 	uint8_t logoShown_ = 0;       // the logo position the display uses this frame
 	// playfield colours the VBI sets for the next frame (COLPF0 bank, COLPF1 edge, COLPF2 water)
-	uint8_t colourBank_ = 0xD6, colourEdge_ = 0x20, colourWater_ = 0x84;
+	uint8_t colourBank_ = 0xD6, colourEdge_ = kColourEdge, colourWater_ = kColourWater;
 	PokeyRegs pokey_;             // what the sound driver last wrote
 	Collisions hit_;
 	// The sprites (shell, tank, plane, missile, bullet) are shown from their state; a reset

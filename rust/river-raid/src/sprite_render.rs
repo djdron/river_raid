@@ -25,7 +25,7 @@
 
 use std::collections::HashMap;
 
-use rr_core::game::Game;
+use rr_core::game::{Game, COLOUR_EDGE, COLOUR_WATER, COLOUR_WATER_FLASH};
 use rr_core::objects::slotflag;
 use rr_core::river_draw::ROW_WIDTH;
 use rr_core::river_gen::{line_bytes, Decoration, Shores, LINE_BYTES};
@@ -222,14 +222,10 @@ struct DecoPicture {
 	y: i32,
 }
 
-/// What a colours' decorations atlas was drawn for: the edge, the water, the palette's hash,
-/// and the frame it was last used in.
-#[derive(Clone, Copy, PartialEq)]
-struct DecoColours {
-	edge: u8,
-	water: u8,
-	palette_hash: u32,
-}
+/// The decorations' colours' atlases: the edge and the water, the flashing water (a hit
+/// bridge), black (the screen being cleared).
+const DECO_EDGE: [u8; 3] = [COLOUR_EDGE, COLOUR_EDGE, 0];
+const DECO_WATER: [u8; 3] = [COLOUR_WATER, COLOUR_WATER_FLASH, 0];
 
 struct White {
 	shape: u16,
@@ -273,15 +269,14 @@ pub struct SpriteRender<'r, 't> {
 	/// another, 8 pixels a byte, its last row at the top (the bitmap's first row is the lowest),
 	/// a border of its own edge's pixels around it; the dots' values: 0 transparent (the bank's
 	/// dots: the bank's colour of each line under them), 1 black, 2 the edge, 3 the water. With
-	/// palette textures one atlas, its palette the frame's colours; else two of colours (the
-	/// water flashes between two), each drawn for an edge and a water colour and a palette, the
-	/// one used longer ago drawn again when neither is the frame's.
+	/// palette textures one atlas, its palette the frame's colours; else three of colours, all
+	/// made at the start (DECO_EDGE, DECO_WATER); drawn again only for another palette
+	/// (deco_drawn: its hash).
 	deco_tried: bool,
-	deco_atlas: [Option<Texture<'t>>; 2],
+	deco_atlas: [Option<Texture<'t>>; 3],
 	deco_palette: *mut sdl3::sys::pixels::SDL_Palette,
 	deco_argb: Option<[u32; 4]>,
-	deco_colours: [Option<(DecoColours, u64)>; 2],
-	deco_frames: u64,
+	deco_drawn: Option<u32>,
 	deco_indices: Vec<u8>,
 	deco_pictures: Vec<DecoPicture>,
 	ring_keys: Vec<Option<RingKey>>,
@@ -328,11 +323,10 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			obj_indices: Vec::new(),
 			obj_drawn: 0,
 			deco_tried: false,
-			deco_atlas: [None, None],
+			deco_atlas: [None, None, None],
 			deco_palette: std::ptr::null_mut(),
 			deco_argb: None,
-			deco_colours: [None, None],
-			deco_frames: 0,
+			deco_drawn: None,
 			deco_indices: Vec::new(),
 			deco_pictures: Vec::new(),
 			ring_keys: vec![None; RING],
@@ -605,7 +599,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				self.deco_atlas[0] = Some(t);
 				self.deco_palette = p;
 			} else {
-				for a in 0..2 {
+				for a in 0..3 {
 					self.deco_atlas[a] = self.texture(DECO_ATLAS_WIDTH as u32, DECO_ATLAS_HEIGHT as u32, false);
 				}
 			}
@@ -627,22 +621,19 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			}
 			return Some(0);
 		}
-		self.deco_frames += 1;
-		let want = DecoColours { edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash };
-		let atlas = match (0..2).find(|&a| matches!(self.deco_colours[a], Some((c, _)) if c == want)) {
-			Some(a) => a,
-			None => {
-				// the one used longer ago drawn again
-				let a = match self.deco_colours {
-					[None, _] => 0,
-					[_, None] => 1,
-					[Some((_, u0)), Some((_, u1))] => usize::from(u0 > u1),
-				};
-				self.deco_colours_draw(a, want.edge, want.water, palette);
-				a
+		if self.deco_drawn != Some(self.palette_hash) {
+			// at the start, and for another palette
+			for a in 0..3 {
+				self.deco_colours_draw(a, DECO_EDGE[a], DECO_WATER[a], palette);
 			}
+			self.deco_drawn = Some(self.palette_hash);
+		}
+		let Some(atlas) = (0..3).find(|&a| f.colour_edge == DECO_EDGE[a] && f.colour_water == DECO_WATER[a]) else {
+			fail_text(&format!(
+				"GPU sprites: no decorations' atlas for the edge ${:02X} and the water ${:02X}.",
+				f.colour_edge, f.colour_water
+			));
 		};
-		self.deco_colours[atlas] = Some((want, self.deco_frames));
 		Some(atlas)
 	}
 
@@ -1062,7 +1053,7 @@ impl Drop for SpriteRender<'_, '_> {
 	fn drop(&mut self) {
 		self.ring = None; // (the textures first, then their palettes)
 		self.obj_atlas = None;
-		self.deco_atlas = [None, None];
+		self.deco_atlas = [None, None, None];
 		for p in [self.ring_palette, self.obj_palette, self.deco_palette] {
 			if !p.is_null() {
 				unsafe { sdl3::sys::pixels::SDL_DestroyPalette(p) };

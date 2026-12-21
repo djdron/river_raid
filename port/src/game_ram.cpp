@@ -28,8 +28,8 @@ void Game::loadFromRam(const uint8_t *ram) {
 	m.load(ram);
 	pal_ = ram[0xBF] == 0;   // A06F: GTIA's PAL bits, 0 on a PAL machine
 	// colours the VBI set (not in RAM): as it computes them
-	colourWater_ = (!console_.paused() && bridgeFlash_ && !((bridgeFlash_ + 1) & 1)) ? 0x42 : 0x84;
-	colourEdge_ = 0x20;
+	colourWater_ = (!console_.paused() && bridgeFlash_ && !((bridgeFlash_ + 1) & 1)) ? kColourWaterFlash : kColourWater;
+	colourEdge_ = kColourEdge;
 	colourBank_ = bankColour(world_.gen.s, world_.objects);
 	if (!console_.screenOn) colourBank_ = colourEdge_ = colourWater_ = 0;
 }

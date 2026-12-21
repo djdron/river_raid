@@ -236,12 +236,12 @@ void Game::vbi(const std::function<uint8_t()> &random) {
 	console_.countFrame();
 	// B3F2-B43E: colours for the next frame. The water flashes red while a hit bridge flashes;
 	// while sub $B0F1 clears the screen the playfield colours are off.
-	colourWater_ = 0x84;
+	colourWater_ = kColourWater;
 	if (!console_.paused() && bridgeFlash_) {
-		if (bridgeFlash_ & 1) colourWater_ = 0x42;
+		if (bridgeFlash_ & 1) colourWater_ = kColourWaterFlash;
 		bridgeFlash_--;
 	}
-	colourEdge_ = 0x20;
+	colourEdge_ = kColourEdge;
 	colourBank_ = bankColour(world_.gen.s, world_.objects);              // sub $AFD0
 	if (!console_.screenOn) colourBank_ = colourEdge_ = colourWater_ = 0;
 	// B44B-B47F: the scrolling line moves while the game is not being played
