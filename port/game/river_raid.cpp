@@ -329,6 +329,7 @@ void fail(const std::string &msg) { host::Host::showError("River Raid", msg); }
 }  // namespace
 
 int main(int argc, char **argv) {
+	const uint64_t startNs = host::Host::ticksNs();   // (-stats: how long starting takes)
 	std::vector<std::string> args = host::options(argc, argv);   // -b, --bridge: -bridge
 	std::vector<char *> argvList = host::argvOf(args);
 	argv = argvList.data();
@@ -427,6 +428,7 @@ int main(int argc, char **argv) {
 		fail(window.error());
 		return 1;
 	}
+	const uint64_t openedNs = host::Host::ticksNs();
 	// The display's rate in full screen: with -fullscreen_exclusive 60 Hz, 50 on PAL, or a
 	// multiple of it (an exclusive mode at the desktop's resolution, the rate nearest the
 	// desktop's); on the Xbox the TV at 50 Hz (or 100) on PAL, if the console allows it
@@ -594,6 +596,7 @@ int main(int argc, char **argv) {
 	// system holds the window (moving or resizing it on Windows, resizing on macOS), so the
 	// picture follows the window and the game goes on: no events read, no waiting for a frame.
 	bool running = true, inPass = false;
+	bool firstShown = false;   // (-stats: the first picture's time)
 	auto pass = [&](bool live) {
 		const uint64_t now = host::Host::ticksNs();
 		// A stall (the system holding the window: switching windows, moving it): the game goes on
@@ -656,6 +659,12 @@ int main(int argc, char **argv) {
 		const uint64_t t1 = host::Host::ticksNs();
 		window.present();
 		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
+		if (showStats && !firstShown) {
+			firstShown = true;
+			std::fprintf(stderr, "startup: %.0f ms to open (%s); then the first picture %.0f ms, its present() %.0f ms\n",
+					double(openedNs - startNs) / 1e6, window.openTimes().c_str(), double(host::Host::ticksNs() - openedNs) / 1e6,
+					double(presentNs) / 1e6);
+		}
 		vsync.drawn(presentNs, displayRate(), host::Host::ticksNs());
 		stats.present += presentNs;
 		stats.pictures++;

@@ -677,6 +677,7 @@ const SPEEDS: [f64; 15] = [-16.0, -8.0, -4.0, -2.0, -1.0, -0.5, -0.25, 0.0, 0.25
 const NORMAL_SPEED: usize = 10;
 
 fn main() {
+	let mut startup = Startup::new(); // (-stats: how long starting takes)
 	let args: Vec<String> = options(std::env::args().collect()); // -b, --bridge: -bridge
 	if wants_help(&args) {
 		show_text("River Raid river viewer", include_str!("../../../port/help/river_view.txt"));
@@ -799,9 +800,11 @@ fn main() {
 
 	let sdl = sdl3::init().unwrap_or_else(|e| fail(TITLE, &e.to_string()));
 	let video = sdl.video().unwrap_or_else(|e| fail(TITLE, &e.to_string()));
+	startup.step("SDL_Init");
 	let tv = tv_system(pal);
 	let window = open_window(&video, "River Raid", view(border, pal), tv.pixel_aspect()).unwrap_or_else(|e| fail(TITLE, &e));
 	let mut canvas = window.into_canvas();
+	startup.step("the window and the renderer");
 	set_vsync(&canvas);
 	if fullscreen && shot_path.is_none() {
 		let _ = canvas.window_mut().set_fullscreen(true);
@@ -825,6 +828,8 @@ fn main() {
 	} else {
 		None
 	};
+	startup.step("the picture's texture and the sound");
+	startup.opened();
 	let mouse = sdl.mouse();
 	let mut pointer = Pointer::default();
 
@@ -1152,6 +1157,11 @@ fn main() {
 		draw(&mut canvas, &creator, source, &mut sharp, filter, view(border, pal), tv.pixel_aspect());
 		canvas.present();
 		let present = t.elapsed();
+		if stats {
+			if let Some(line) = startup.shown(present) {
+				eprintln!("{line}");
+			}
+		}
 		let refresh = refresh_rate(canvas.window());
 		vsync.drawn(present, refresh);
 		stat_pictures += 1;

@@ -126,6 +126,7 @@ struct Host::Impl {
 	std::vector<uint32_t> pixels;
 	std::vector<SDL_Texture *> layerTextures;   // makeTexture's
 	std::vector<SDL_Palette *> palettes;        // makeIndexedTexture's
+	std::string openTimes;                      // open()'s steps' times
 	SDL_Texture *layers = nullptr;              // beginLayers' target, the picture's size
 	bool showLayers = false;                    // endLayers: the target shown (until pixels())
 	std::vector<SDL_Gamepad *> pads;
@@ -222,10 +223,19 @@ bool Host::open(const char *title, int width, int height, double pixelAspect, in
 	}
 	h.pixelAspect = pixelAspect;
 	h.pixels.assign(size_t(width) * size_t(height), 0);
+	uint64_t t = SDL_GetTicksNS();
+	const auto step = [&](const char *what) {   // (openTimes)
+		const uint64_t now = SDL_GetTicksNS();
+		char line[96];
+		std::snprintf(line, sizeof line, "%s%s %.0f ms", h.openTimes.empty() ? "" : ", ", what, double(now - t) / 1e6);
+		h.openTimes += line;
+		t = now;
+	};
 	if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD) && !SDL_Init(SDL_INIT_VIDEO)) {
 		h.error = std::string("SDL_Init: ") + SDL_GetError();
 		return false;
 	}
+	step("SDL_Init");
 	// the part shown at the given scale, but no larger than 90% of the screen's usable area
 	// (for the whole picture, so showing it later still fits)
 	double s = scale;
@@ -240,6 +250,7 @@ bool Host::open(const char *title, int width, int height, double pixelAspect, in
 		h.error = std::string("SDL_CreateWindowAndRenderer: ") + SDL_GetError();
 		return false;
 	}
+	step("the window and the renderer");
 #ifdef SDL_PLATFORM_WINRT
 	h.fitHeight();   // UWP opens the window in the size it had the last time
 #endif
@@ -252,8 +263,11 @@ bool Host::open(const char *title, int width, int height, double pixelAspect, in
 		if (h.audio) SDL_ResumeAudioStreamDevice(h.audio);
 		h.sampleRate = sampleRate;
 	}
+	step(sampleRate > 0 ? "the picture's texture and the sound" : "the picture's texture");
 	return true;
 }
+
+std::string Host::openTimes() const { return impl_->openTimes; }
 
 const std::string &Host::error() const { return impl_->error; }
 

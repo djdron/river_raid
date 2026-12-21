@@ -212,6 +212,8 @@ Host::~Host() {
 	if (h.initialised) SDL_Quit();
 }
 
+std::string Host::openTimes() const { return std::string(); }   // (not measured here)
+
 bool Host::open(const char *title, int width, int height, double pixelAspect, int scale, int sampleRate) {
 	Impl &h = *impl_;
 	h.width = width;

@@ -395,6 +395,7 @@ fn show(atari: &Atari, palette: &[u32; 256], pixels: &mut [u32], texture: &mut T
 }
 
 fn main() {
+	let mut startup = Startup::new(); // (-stats: how long starting takes)
 	let args: Vec<String> = options(std::env::args().collect()); // -b, --bridge: -bridge
 	if wants_help(&args) {
 		show_text("River Raid", include_str!("../../../port/help/river_raid.txt"));
@@ -523,6 +524,7 @@ fn main() {
 
 	let sdl = sdl3::init().unwrap_or_else(|e| fail("River Raid", &e.to_string()));
 	let video = sdl.video().unwrap_or_else(|e| fail("River Raid", &e.to_string()));
+	startup.step("SDL_Init");
 	let gamepad_sys = sdl.gamepad().ok();
 	let mut tv = tv_system(pal);
 	let v = view(border, pal);
@@ -546,6 +548,7 @@ fn main() {
 		.build()
 		.unwrap_or_else(|e| fail("River Raid", &e.to_string()));
 	let mut canvas = window.into_canvas();
+	startup.step("the window and the renderer");
 	// present() waits for the display's refresh where it can (in full screen, mostly)
 	let vsync = unsafe { sdl3::sys::render::SDL_SetRenderVSync(canvas.raw(), 1) };
 	// the full screen's rate: with -fullscreen_exclusive 60 Hz (PAL: 50) or a multiple
@@ -580,6 +583,8 @@ fn main() {
 	} else {
 		None
 	};
+	startup.step("the picture's texture and the sound");
+	startup.opened();
 
 	let make_palette = |pal_colours: bool, model: PaletteModel| -> [u32; 256] {
 		std::array::from_fn(|c| {
@@ -913,6 +918,11 @@ fn main() {
 		atari.set_render(!gpu, gpu);
 		canvas.present();
 		let present = t1.elapsed();
+		if stats_on {
+			if let Some(line) = startup.shown(present) {
+				eprintln!("{line}");
+			}
+		}
 		vsync.drawn(present, display);
 		stats.present += present;
 		stats.pictures += 1;

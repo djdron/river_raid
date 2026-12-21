@@ -155,6 +155,55 @@ pub fn options(args: Vec<String>) -> Vec<String> {
 		.collect()
 }
 
+/// How long starting takes, for -stats (port/sdl/host.h's openTimes): the steps up to the
+/// first picture, then the first picture itself.
+pub struct Startup {
+	start: std::time::Instant,
+	last: std::time::Instant,
+	steps: String,
+	opened: Option<std::time::Instant>,
+	reported: bool,
+}
+
+impl Default for Startup {
+	fn default() -> Self {
+		Self::new()
+	}
+}
+
+impl Startup {
+	pub fn new() -> Self {
+		let now = std::time::Instant::now();
+		Startup { start: now, last: now, steps: String::new(), opened: None, reported: false }
+	}
+	/// A step done: its time since the last one.
+	pub fn step(&mut self, what: &str) {
+		let now = std::time::Instant::now();
+		let sep = if self.steps.is_empty() { "" } else { ", " };
+		self.steps += &format!("{sep}{what} {:.0} ms", (now - self.last).as_secs_f64() * 1e3);
+		self.last = now;
+	}
+	/// Everything opened: the first picture's time is counted from here.
+	pub fn opened(&mut self) {
+		self.opened = Some(std::time::Instant::now());
+	}
+	/// The first picture shown (present: its present()'s time): the line, once.
+	pub fn shown(&mut self, present: std::time::Duration) -> Option<String> {
+		if self.reported {
+			return None;
+		}
+		self.reported = true;
+		let opened = self.opened.unwrap_or(self.last);
+		Some(format!(
+			"startup: {:.0} ms to open ({}); then the first picture {:.0} ms, its present() {:.0} ms",
+			(opened - self.start).as_secs_f64() * 1e3,
+			self.steps,
+			opened.elapsed().as_secs_f64() * 1e3,
+			present.as_secs_f64() * 1e3
+		))
+	}
+}
+
 /// Whether the command line asks for -help.
 pub fn wants_help(args: &[String]) -> bool {
 	args.iter().skip(1).any(|a| matches!(a.as_str(), "-help" | "--help" | "-h" | "-?" | "/?"))

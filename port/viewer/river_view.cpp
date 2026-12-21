@@ -575,6 +575,7 @@ void fail(const std::string &msg) { host::Host::showError("River Raid viewer", m
 }  // namespace
 
 int main(int argc, char **argv) {
+	const uint64_t startNs = host::Host::ticksNs();   // (-stats: how long starting takes)
 	std::vector<std::string> args = host::options(argc, argv);   // -b, --bridge: -bridge
 	std::vector<char *> argvList = host::argvOf(args);
 	argv = argvList.data();
@@ -661,6 +662,7 @@ int main(int argc, char **argv) {
 		fail(window.error());
 		return 1;
 	}
+	const uint64_t openedNs = host::Host::ticksNs();
 	if (fullscreen && !shotPath) window.setFullscreen(true);
 
 	uint32_t palette[256];
@@ -755,6 +757,7 @@ int main(int argc, char **argv) {
 	// system holds the window (moving or resizing it on Windows, resizing on macOS), so the
 	// picture follows the window and the game goes on: no events read, no waiting for a frame.
 	bool running = true, inPass = false;
+	bool firstShown = false;   // (-stats: the first picture's time)
 	auto pass = [&](bool live) {
 		const uint64_t now = host::Host::ticksNs();
 		// A stall (the system holding the window: switching windows, moving it): one frame's
@@ -835,6 +838,12 @@ int main(int argc, char **argv) {
 		window.present();
 		const double refresh = window.refreshRate();
 		const uint64_t presentNs = host::Host::ticksNs() - t1;   // (present() draws the picture too)
+		if (showStats && !firstShown) {
+			firstShown = true;
+			std::fprintf(stderr, "startup: %.0f ms to open (%s); then the first picture %.0f ms, its present() %.0f ms\n",
+					double(openedNs - startNs) / 1e6, window.openTimes().c_str(), double(host::Host::ticksNs() - openedNs) / 1e6,
+					double(presentNs) / 1e6);
+		}
 		vsync.drawn(presentNs, refresh, host::Host::ticksNs());
 		statPictures++;
 		statPresent += presentNs;
