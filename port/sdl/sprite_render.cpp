@@ -130,23 +130,18 @@ bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, in
 		objX_ += 18;
 		objY_ = 0;
 	}
-	// the colours this picture needs; with the atlas or the indices full, all made again
-	bool fits = objX_ + 18 <= kObjAtlasWidth;
+	// the colours this picture needs; none if the atlas or its indices are full (never: all
+	// the pictures take a few of its 28 columns)
+	if (objX_ + 18 > kObjAtlasWidth) return false;
 	const bool white = !colours;
 	int needed = 0;
+	bool seen[256] = {};
 	for (int r = 0; r < rows && !white; r++) {
 		const uint8_t c = rom_.at(uint16_t(colours + r));
-		if (!objIndex_[c]) needed++;
+		if (!objIndex_[c] && !seen[c]) needed++;
+		seen[c] = true;
 	}
-	if (objCount_ + needed > 256) fits = false;
-	if (!fits) {
-		std::fill(objIndices_.begin(), objIndices_.end(), uint8_t(0));
-		objPlaces_.clear();
-		objX_ = objY_ = 0;
-		std::fill(std::begin(objIndex_), std::end(objIndex_), uint8_t(0));
-		objCount_ = kWhite + 1;
-		objResets_++;
-	}
+	if (objCount_ + needed > 256) return false;
 	// the picture at (1, 1) of an 18 x (rows + 2) cell, its edges repeated around it
 	const int w = 18, h = rows + 2;
 	objScratch_.assign(size_t(w * h), 0);
@@ -179,6 +174,30 @@ bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, in
 	objPlaces_.emplace(key, std::make_pair(x, y));
 	objY_ += h;
 	return true;
+}
+
+// All the pictures into the atlas at the start, as the Next's and TS-Conf's ports make their
+// sprites' (src/pics.asm, obj_pics and pl_frames): for each type 7-15 (the objects placed)
+// the kinds it can have (its own, those nextKind() animates it into (kinds below $0C), an
+// explosion's (2, 3 and on)), each also mirrored, in the type's colours, height + 1 rows; the
+// plane's 10 frames, the tank's 8 and the shell's 7, white.
+void SpriteRender::allPictures(Host &host, const uint32_t palette[256]) {
+	int x, y;
+	for (uint8_t type = 7; type < 16; type++) {
+		bool reach[16] = {};
+		reach[type] = reach[2] = reach[3] = true;
+		for (int pass = 0; pass < 16; pass++)
+			for (uint8_t k = 0; k < 12; k++)
+				if (reach[k]) reach[rom_.nextKind(k) & 15] = true;
+		for (int k = 2; k < 16; k++)   // (0, 1: the empty shape, not drawn)
+			if (reach[k])
+				for (int mirrored : {0, 0x10})
+					objectPlace(host, rom_.shapeAddress(k + mirrored), rom_.coloursAddress(type), rom_.objectHeight(type) + 1,
+							palette, x, y);
+	}
+	for (int i = 0; i < 10; i++) objectPlace(host, rom_.planeShape(i), 0, 14, palette, x, y);
+	for (int i = 0; i < 8; i++) objectPlace(host, rom_.tankShape(i), 0, 11, palette, x, y);
+	for (int i = 0; i < 7; i++) objectPlace(host, rom_.shellShape(i), 0, 16, palette, x, y);
 }
 
 void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
@@ -359,28 +378,25 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		objIndexed_ = objAtlas_ >= 0;
 		if (!objIndexed_) objAtlas_ = host.makeTexture(kObjAtlasWidth, kObjAtlasHeight, false, true);
 		objIndices_.assign(size_t(kObjAtlasWidth) * kObjAtlasHeight, 0);
+		if (objAtlas_ >= 0) allPictures(host, palette);
 	}
 	if (objAtlas_ < 0) return;
-	// the pictures placed (new colours given indices) and the palette set first, then drawn: the
-	// objects', then the plane's, the tank's and the shell's (white); all placed again if the
-	// atlas was made again from empty meanwhile
+	// the pictures' places (all made at the start; one that was not, made now) and the palette
+	// set first, then drawn: the objects', then the plane's, the tank's and the shell's (white)
 	std::vector<std::pair<int, int>> places(f.objects.size());
 	struct White {
 		uint16_t shape;
 		int rows;
 		int x, y;
 	} whites[3] = {{f.plane, 14, -1, -1}, {f.tank, 11, -1, -1}, {f.shell, 16, -1, -1}};
-	for (int resets = -1; resets != objResets_;) {
-		resets = objResets_;
-		for (size_t n = 0; n < f.objects.size(); n++) {
-			const Frame::Object &o = f.objects[n];
-			int x = -1, y = -1;
-			objectPlace(host, o.shapes, o.colours, o.height + 1, palette, x, y);
-			places[n] = {x, y};
-		}
-		if (f.spritesShown)
-			for (White &w : whites) objectPlace(host, w.shape, 0, w.rows, palette, w.x, w.y);
+	for (size_t n = 0; n < f.objects.size(); n++) {
+		const Frame::Object &o = f.objects[n];
+		int x = -1, y = -1;
+		objectPlace(host, o.shapes, o.colours, o.height + 1, palette, x, y);
+		places[n] = {x, y};
 	}
+	if (f.spritesShown)
+		for (White &w : whites) objectPlace(host, w.shape, 0, w.rows, palette, w.x, w.y);
 	if (objIndexed_) {
 		uint32_t argb[256] = {};   // index 0: transparent
 		argb[kWhite] = 0xFFFFFFFFu;
