@@ -41,7 +41,7 @@ const FIRST_COLUMN: i32 = 24;
 const LAST_COLUMN: i32 = 359;
 const RING: usize = 256;
 /// The objects' atlas (palette textures).
-const OBJ_ATLAS_WIDTH: usize = 512;
+const OBJ_ATLAS_WIDTH: usize = 128;
 const OBJ_ATLAS_HEIGHT: usize = 256;
 
 fn dot_width(size: u8) -> i32 {
@@ -222,7 +222,7 @@ pub struct SpriteRender<'r, 't> {
 	/// The pictures (the objects', and the plane's, the tank's and the shell's white): one atlas,
 	/// of colour indices where SDL has palette textures (index 0 transparent, WHITE, then the
 	/// Atari colours as they come; its palette gives them, so another palette changes only it);
-	/// all made at the start (all_pictures; one not made then, when first needed).
+	/// all made at the start (all_pictures; a picture not made then is an error).
 	obj_atlas: Option<Texture<'t>>,
 	obj_palette: *mut sdl3::sys::pixels::SDL_Palette,
 	obj_tried: bool,
@@ -357,23 +357,22 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		}
 	}
 
-	/// The place of a picture in the atlas (made there the first time): an object's (its tables
+	/// A picture made in the atlas (once), false if it does not fit: an object's (its tables
 	/// bottom up), or with colours 0 a white one (top down); in a column 18 wide, top down, with
-	/// a border of its own edge's pixels. None if it cannot be placed.
-	fn object_place(&mut self, shapes: u16, colours: u16, rows: i32, palette: &[u32; 256]) -> Option<(i32, i32)> {
-		if let Some(&p) = self.obj_places.get(&(shapes, colours, rows)) {
-			return Some(p);
+	/// a border of its own edge's pixels.
+	fn object_place(&mut self, shapes: u16, colours: u16, rows: i32, palette: &[u32; 256]) -> bool {
+		if self.obj_places.contains_key(&(shapes, colours, rows)) {
+			return true;
 		}
 		let (w, h) = (18usize, rows as usize + 2);
 		if h > OBJ_ATLAS_HEIGHT {
-			return None;
+			return false;
 		}
 		if self.obj_y + h > OBJ_ATLAS_HEIGHT {
 			self.obj_x += w;
 			self.obj_y = 0;
 		}
-		// the colours this picture needs; none if the atlas or its indices are full (never: all
-		// the pictures take a few of its 28 columns)
+		// the colours this picture needs; false if the atlas or its indices are full
 		let white = colours == 0;
 		let mut seen = [false; 256];
 		let mut needed = 0;
@@ -385,7 +384,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			seen[c] = true;
 		}
 		if self.obj_x + w > OBJ_ATLAS_WIDTH || self.obj_count + needed > 256 {
-			return None;
+			return false;
 		}
 		let mut cell = vec![0u8; w * h];
 		for r in 0..rows as usize {
@@ -425,10 +424,26 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		} else {
 			self.object_colours(self.obj_x, self.obj_y, w, h, palette);
 		}
-		let place = (self.obj_x as i32 + 1, self.obj_y as i32 + 1);
-		self.obj_places.insert((shapes, colours, rows), place);
+		self.obj_places.insert((shapes, colours, rows), (self.obj_x as i32 + 1, self.obj_y as i32 + 1));
 		self.obj_y += h;
-		Some(place)
+		true
+	}
+
+	/// A picture's place in the atlas (its top left); one not there ends the program.
+	fn object_find(&self, shapes: u16, colours: u16, rows: i32) -> (i32, i32) {
+		match self.obj_places.get(&(shapes, colours, rows)) {
+			Some(&p) => p,
+			None => Self::fail(shapes, colours, rows, "is not in the atlas"),
+		}
+	}
+
+	/// A picture the atlas cannot have: the error shown, the program ended (all_pictures()
+	/// missed a picture the game draws, or the atlas is too small for them).
+	fn fail(shapes: u16, colours: u16, rows: i32, what: &str) -> ! {
+		let msg = format!("GPU sprites: the picture of shapes ${shapes:04X}, colours ${colours:04X} (0: white), {rows} rows {what}.");
+		eprintln!("River Raid: {msg}");
+		let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::ERROR, "River Raid", &msg, None);
+		std::process::exit(1)
 	}
 
 	/// All the pictures into the atlas at the start, as the Next's and TS-Conf's ports make their
@@ -437,6 +452,11 @@ impl<'r, 't> SpriteRender<'r, 't> {
 	/// explosion's (2, 3 and on)), each also mirrored, in the type's colours, height + 1 rows;
 	/// the plane's 10 frames, the tank's 8 and the shell's 7, white.
 	fn all_pictures(&mut self, palette: &[u32; 256]) {
+		let make = |s: &mut Self, shapes: u16, colours: u16, rows: i32| {
+			if !s.object_place(shapes, colours, rows, palette) {
+				Self::fail(shapes, colours, rows, "does not fit in the atlas");
+			}
+		};
 		for ty in 7u8..16 {
 			let mut reach = [false; 16];
 			reach[ty as usize] = true;
@@ -453,18 +473,18 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			for k in (2..16).filter(|&k| reach[k as usize]) {
 				for mirrored in [0, 0x10] {
 					let rows = self.rom.object_height(ty) as i32 + 1;
-					self.object_place(self.rom.shape_address(k + mirrored), self.rom.colours_address(ty), rows, palette);
+					make(self, self.rom.shape_address(k + mirrored), self.rom.colours_address(ty), rows);
 				}
 			}
 		}
 		for i in 0..10 {
-			self.object_place(self.rom.plane_shape(i), 0, 14, palette);
+			make(self, self.rom.plane_shape(i), 0, 14);
 		}
 		for i in 0..8 {
-			self.object_place(self.rom.tank_shape(i), 0, 11, palette);
+			make(self, self.rom.tank_shape(i), 0, 11);
 		}
 		for i in 0..7 {
-			self.object_place(self.rom.shell_shape(i), 0, 16, palette);
+			make(self, self.rom.shell_shape(i), 0, 16);
 		}
 	}
 
@@ -668,8 +688,8 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				self.all_pictures(palette);
 			}
 		}
-		// the pictures' places (all made at the start; one that was not, made now): the objects',
-		// then the plane's, the tank's and the shell's (white)
+		// the pictures' places (all made at the start): the objects', then the plane's, the
+		// tank's and the shell's (white)
 		let mut atlas_draws: Vec<(FRect, FRect)> = Vec::new();
 		let mut whites = [
 			White { shape: f.plane, rows: 14, place: None },
@@ -679,17 +699,16 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		if f.valid && self.obj_atlas.is_some() {
 			for o in &f.objects {
 				let rows = o.height as i32 + 1;
-				if let Some((x, y)) = self.object_place(o.shapes, o.colours, rows, palette) {
-					let dx = 2 * (o.x as i32 - 32) - view_left;
-					atlas_draws.push((
-						FRect::new(x as f32, y as f32, 16.0, rows as f32),
-						FRect::new(dx as f32, (o.top - 8) as f32, (16 * dot_width(o.size)) as f32, rows as f32),
-					));
-				}
+				let (x, y) = self.object_find(o.shapes, o.colours, rows);
+				let dx = 2 * (o.x as i32 - 32) - view_left;
+				atlas_draws.push((
+					FRect::new(x as f32, y as f32, 16.0, rows as f32),
+					FRect::new(dx as f32, (o.top - 8) as f32, (16 * dot_width(o.size)) as f32, rows as f32),
+				));
 			}
 			if f.sprites_shown {
 				for w in whites.iter_mut() {
-					w.place = self.object_place(w.shape, 0, w.rows, palette);
+					w.place = Some(self.object_find(w.shape, 0, w.rows));
 				}
 			}
 			if self.obj_indexed {

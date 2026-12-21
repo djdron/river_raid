@@ -5,6 +5,8 @@
 #include "sprite_render.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "river_draw.h"
@@ -117,21 +119,15 @@ void SpriteRender::objectColours(Host &host, int x, int y, int w, int h, const u
 	host.setTextureRect(objAtlas_, x, y, w, h, scratch_.data());
 }
 
-bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, const uint32_t palette[256], int &x, int &y) {
+bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, const uint32_t palette[256]) {
 	const auto key = std::make_tuple(shapes, colours, rows);
-	const auto it = objPlaces_.find(key);
-	if (it != objPlaces_.end()) {
-		x = it->second.first;
-		y = it->second.second;
-		return true;
-	}
+	if (objPlaces_.count(key)) return true;
 	if (rows + 2 > kObjAtlasHeight) return false;
 	if (objY_ + rows + 2 > kObjAtlasHeight) {   // the next column
 		objX_ += 18;
 		objY_ = 0;
 	}
-	// the colours this picture needs; none if the atlas or its indices are full (never: all
-	// the pictures take a few of its 28 columns)
+	// the colours this picture needs; false if the atlas or its indices are full
 	if (objX_ + 18 > kObjAtlasWidth) return false;
 	const bool white = !colours;
 	int needed = 0;
@@ -169,9 +165,7 @@ bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, in
 		std::memcpy(&objIndices_[size_t((objY_ + r) * kObjAtlasWidth + objX_)], &objScratch_[size_t(r * w)], size_t(w));
 	if (objIndexed_) host.setIndexedTexture(objAtlas_, objX_, objY_, w, h, objScratch_.data());
 	else objectColours(host, objX_, objY_, w, h, palette);
-	x = objX_ + 1;
-	y = objY_ + 1;
-	objPlaces_.emplace(key, std::make_pair(x, y));
+	objPlaces_.emplace(key, std::make_pair(objX_ + 1, objY_ + 1));
 	objY_ += h;
 	return true;
 }
@@ -182,7 +176,9 @@ bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, in
 // explosion's (2, 3 and on)), each also mirrored, in the type's colours, height + 1 rows; the
 // plane's 10 frames, the tank's 8 and the shell's 7, white.
 void SpriteRender::allPictures(Host &host, const uint32_t palette[256]) {
-	int x, y;
+	const auto make = [&](uint16_t shapes, uint16_t colours, int rows) {
+		if (!objectPlace(host, shapes, colours, rows, palette)) fail(shapes, colours, rows, "does not fit in the atlas");
+	};
 	for (uint8_t type = 7; type < 16; type++) {
 		bool reach[16] = {};
 		reach[type] = reach[2] = reach[3] = true;
@@ -192,12 +188,28 @@ void SpriteRender::allPictures(Host &host, const uint32_t palette[256]) {
 		for (int k = 2; k < 16; k++)   // (0, 1: the empty shape, not drawn)
 			if (reach[k])
 				for (int mirrored : {0, 0x10})
-					objectPlace(host, rom_.shapeAddress(k + mirrored), rom_.coloursAddress(type), rom_.objectHeight(type) + 1,
-							palette, x, y);
+					make(rom_.shapeAddress(k + mirrored), rom_.coloursAddress(type), rom_.objectHeight(type) + 1);
 	}
-	for (int i = 0; i < 10; i++) objectPlace(host, rom_.planeShape(i), 0, 14, palette, x, y);
-	for (int i = 0; i < 8; i++) objectPlace(host, rom_.tankShape(i), 0, 11, palette, x, y);
-	for (int i = 0; i < 7; i++) objectPlace(host, rom_.shellShape(i), 0, 16, palette, x, y);
+	for (int i = 0; i < 10; i++) make(rom_.planeShape(i), 0, 14);
+	for (int i = 0; i < 8; i++) make(rom_.tankShape(i), 0, 11);
+	for (int i = 0; i < 7; i++) make(rom_.shellShape(i), 0, 16);
+}
+
+void SpriteRender::objectFind(uint16_t shapes, uint16_t colours, int rows, int &x, int &y) const {
+	const auto it = objPlaces_.find(std::make_tuple(shapes, colours, rows));
+	if (it == objPlaces_.end()) fail(shapes, colours, rows, "is not in the atlas");
+	x = it->second.first;
+	y = it->second.second;
+}
+
+// A picture the atlas cannot have: the error shown, the program ended (allPictures() missed
+// a picture the game draws, or the atlas is too small for them).
+void SpriteRender::fail(uint16_t shapes, uint16_t colours, int rows, const char *what) {
+	char text[160];
+	std::snprintf(text, sizeof text, "GPU sprites: the picture of shapes $%04X, colours $%04X (0: white), %d rows %s.", shapes,
+			colours, rows, what);
+	Host::showError("River Raid", text);
+	std::exit(1);
 }
 
 void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
@@ -381,8 +393,8 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		if (objAtlas_ >= 0) allPictures(host, palette);
 	}
 	if (objAtlas_ < 0) return;
-	// the pictures' places (all made at the start; one that was not, made now) and the palette
-	// set first, then drawn: the objects', then the plane's, the tank's and the shell's (white)
+	// the pictures' places (all made at the start) and the palette set first, then drawn: the
+	// objects', then the plane's, the tank's and the shell's (white)
 	std::vector<std::pair<int, int>> places(f.objects.size());
 	struct White {
 		uint16_t shape;
@@ -392,11 +404,11 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 	for (size_t n = 0; n < f.objects.size(); n++) {
 		const Frame::Object &o = f.objects[n];
 		int x = -1, y = -1;
-		objectPlace(host, o.shapes, o.colours, o.height + 1, palette, x, y);
+		objectFind(o.shapes, o.colours, o.height + 1, x, y);
 		places[n] = {x, y};
 	}
 	if (f.spritesShown)
-		for (White &w : whites) objectPlace(host, w.shape, 0, w.rows, palette, w.x, w.y);
+		for (White &w : whites) objectFind(w.shape, 0, w.rows, w.x, w.y);
 	if (objIndexed_) {
 		uint32_t argb[256] = {};   // index 0: transparent
 		argb[kWhite] = 0xFFFFFFFFu;

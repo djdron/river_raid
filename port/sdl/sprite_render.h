@@ -99,7 +99,7 @@ private:
 
 	const rr::Rom &rom_;
 	static constexpr int kRing = 256;
-	static constexpr int kObjAtlasWidth = 512, kObjAtlasHeight = 256;   // the objects' atlas
+	static constexpr int kObjAtlasWidth = 128, kObjAtlasHeight = 256;   // the atlas: 7 columns of pictures
 	int ring_ = -1;                         // the ring's texture
 	// The ring as colour indices where the renderer can (SDL 3.4): 0 the background, 1 the
 	// edges, 2 the water, from 4 the banks' colours (each colour its index, as they come); the
@@ -117,7 +117,7 @@ private:
 	uint32_t paletteHash_ = 0;
 	// The pictures: one atlas, of colour indices where SDL has palette textures (3.4),
 	// elsewhere of the colours themselves, drawn again from the indices kept here for another
-	// palette. All made at the start (allPictures; one not made then, when first needed). Each
+	// palette. All made at the start (allPictures; a picture not made then is an error). Each
 	// picture in a column 18 wide, top down, a column after another, with a border of its own edge's pixels around it (a picture
 	// clipped at the river's edges samples its own edge there, as a texture of its own would);
 	// index 0 transparent, 1 white (the plane's, the tank's and the shell's pictures, coloured
@@ -136,9 +136,12 @@ private:
 	uint32_t objPalette_[256] = {};
 	bool objPaletteSet_ = false;
 	std::vector<uint8_t> objScratch_;
-	// the place of a picture in the atlas (made there the first time), or false: an object's
-	// (its tables bottom up), or with colours 0 a white one (top down)
-	bool objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, const uint32_t palette[256], int &x, int &y);
+	// a picture made in the atlas (once), false if it does not fit: an object's (its tables
+	// bottom up), or with colours 0 a white one (top down)
+	bool objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, const uint32_t palette[256]);
+	// a picture's place in the atlas (its top left); one not there ends the program
+	void objectFind(uint16_t shapes, uint16_t colours, int rows, int &x, int &y) const;
+	[[noreturn]] static void fail(uint16_t shapes, uint16_t colours, int rows, const char *what);
 	void allPictures(Host &host, const uint32_t palette[256]);
 	// a rectangle of the atlas's indices into the colours' atlas
 	void objectColours(Host &host, int x, int y, int w, int h, const uint32_t palette[256]);
