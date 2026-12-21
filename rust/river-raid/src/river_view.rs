@@ -803,7 +803,8 @@ fn main() {
 	startup.step("SDL_Init");
 	let tv = tv_system(pal);
 	let window = open_window(&video, "River Raid", view(border, pal), tv.pixel_aspect()).unwrap_or_else(|e| fail(TITLE, &e));
-	let mut canvas = window.into_canvas();
+	// (a renderer that cannot be opened, as vulkan on macOS without MoltenVK: an error, as in C++)
+	let mut canvas = sdl3::render::create_renderer(window, None).unwrap_or_else(|e| fail(TITLE, &format!("SDL_CreateRenderer: {e}")));
 	startup.step("the window and the renderer");
 	set_vsync(&canvas);
 	if fullscreen && shot_path.is_none() {
