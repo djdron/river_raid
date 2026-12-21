@@ -162,8 +162,6 @@ pub fn capture(rom: &Rom, g: &Game, f: &mut Frame) {
 #[derive(Clone, Copy, PartialEq)]
 struct RingKey {
 	line: Line,
-	edge: u8,
-	water: u8,
 	palette_hash: u32,
 }
 
@@ -238,6 +236,11 @@ pub struct SpriteRender<'r, 't> {
 	rom: &'r Rom,
 	creator: &'t TextureCreator<WindowContext>,
 	ring: Option<Texture<'t>>,
+	/// Without palette textures two rings of colours, each line drawn into both: the edge and
+	/// the water (ring), the edge and the flashing water (ring_flash: a hit bridge); while the
+	/// screen is cleared (all colours 0) none drawn, the first shown black by the colour
+	/// modulation.
+	ring_flash: Option<Texture<'t>>,
 	/// The ring as colour indices where SDL can (3.4): 0 the background, 1 the edges, 2 the
 	/// water, from 4 the banks' colours (each colour its index, as they come); its palette gives
 	/// the colours, so a colour change (the water flashing after a bridge is hit, another
@@ -305,6 +308,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			rom,
 			creator,
 			ring: None,
+			ring_flash: None,
 			ring_palette: std::ptr::null_mut(),
 			bank_index: [0; 256],
 			index_colour: [0; 256],
@@ -362,6 +366,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			}
 			if self.ring.is_none() {
 				self.ring = self.texture(ROW_WIDTH as u32, RING as u32, true);
+				self.ring_flash = self.texture(ROW_WIDTH as u32, RING as u32, true);
 			}
 		}
 		if self.ring_palette.is_null() {
@@ -723,22 +728,27 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		// the lines into the ring: line k (0 the newest) is line number river_count - 1 - k
 		let ring_row = |n: i64| (RING as i64 - 1 - n.rem_euclid(RING as i64)) as usize;
 		let lines = if f.valid && self.ring.is_some() { f.lines.len() } else { 0 };
-		// (the rows drawn again go up in runs, one upload a run: all 160 at once when the colours
-		// change, the bridge's explosion flashing them every frame)
+		// (the rows drawn again go up in runs, one upload a run: all 160 at once for another
+		// palette)
 		let indexed = !self.ring_palette.is_null();
+		// without palette textures: the ring of the frame's colours (the screen being cleared:
+		// none drawn, the first shown black)
+		let cleared = !indexed && f.colour_edge == 0 && f.colour_water == 0;
+		let flash = !indexed && !cleared && f.colour_water == COLOUR_WATER_FLASH;
+		if !indexed && !cleared && (f.colour_edge != COLOUR_EDGE || (f.colour_water != COLOUR_WATER && !flash)) {
+			fail_text(&format!("GPU sprites: no ring for the edge ${:02X} and the water ${:02X}.", f.colour_edge, f.colour_water));
+		}
+		let lines_drawn = if cleared { 0 } else { lines };
 		let mut ring_pixels = vec![0u32; if indexed { 0 } else { RING * ROW_WIDTH }];
+		let mut ring_flash = vec![0u32; if indexed { 0 } else { RING * ROW_WIDTH }];
 		let mut ring_indices = vec![0u8; if indexed { RING * ROW_WIDTH } else { 0 }];
 		let mut dirty = [false; RING];
 		let mut k = 0;
-		while k < lines {
+		while k < lines_drawn {
 			// (with the indices the colours are in the palette, not in the row)
 			// (the decorations are not in the ring: draw_decorations)
 			let line = Line { deco: None, ..f.lines[k] };
-			let key = if indexed {
-				RingKey { line, edge: 0, water: 0, palette_hash: 0 }
-			} else {
-				RingKey { line, edge: f.colour_edge, water: f.colour_water, palette_hash: self.palette_hash }
-			};
+			let key = RingKey { line, palette_hash: if indexed { 0 } else { self.palette_hash } };
 			let row = ring_row(f.river_count - 1 - k as i64);
 			k += 1;
 			if self.ring_keys[row] == Some(key) {
@@ -774,14 +784,19 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				dirty[row] = true;
 				continue;
 			}
-			let colours =
-				[palette[0], palette[l.bank as usize], palette[key.edge as usize], palette[key.water as usize]].map(|c| 0xFF00_0000 | c);
-			let out = &mut ring_pixels[row * ROW_WIDTH..(row + 1) * ROW_WIDTH];
+			// into both rings
+			let colours = [palette[0], palette[l.bank as usize], palette[COLOUR_EDGE as usize], palette[COLOUR_WATER as usize]]
+				.map(|c| 0xFF00_0000 | c);
+			let water_flash = 0xFF00_0000 | palette[COLOUR_WATER_FLASH as usize];
 			for (b, &v) in src.iter().enumerate() {
 				for p in 0..4 {
-					let c = colours[((v >> (6 - 2 * p)) & 3) as usize];
-					out[8 * b + 2 * p] = c;
-					out[8 * b + 2 * p + 1] = c;
+					let i = ((v >> (6 - 2 * p)) & 3) as usize;
+					let at = row * ROW_WIDTH + 8 * b + 2 * p;
+					ring_pixels[at] = colours[i];
+					ring_pixels[at + 1] = colours[i];
+					let c = if i == 3 { water_flash } else { colours[i] };
+					ring_flash[at] = c;
+					ring_flash[at + 1] = c;
 				}
 			}
 			self.ring_keys[row] = Some(key);
@@ -803,6 +818,9 @@ impl<'r, 't> SpriteRender<'r, 't> {
 					let _ = ring.update(rect, &ring_indices[row * ROW_WIDTH..end * ROW_WIDTH], ROW_WIDTH);
 				} else {
 					let _ = ring.update(rect, &bytes(&ring_pixels[row * ROW_WIDTH..end * ROW_WIDTH]), ROW_WIDTH * 4);
+					if let Some(t) = self.ring_flash.as_mut() {
+						let _ = t.update(rect, &bytes(&ring_flash[row * ROW_WIDTH..end * ROW_WIDTH]), ROW_WIDTH * 4);
+					}
 				}
 			}
 			row = end;
@@ -931,7 +949,9 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			c.clear();
 			c.set_clip_rect(Rect::new(FIRST_COLUMN - view_left, top, (LAST_COLUMN + 1 - FIRST_COLUMN) as u32, RIVER_LINES as u32));
 			if lines > 0 {
-				let ring = self.ring.as_ref().unwrap();
+				let ring = if flash { self.ring_flash.as_mut() } else { self.ring.as_mut() }.unwrap();
+				let m = if cleared { 0 } else { 255 };
+				ring.set_color_mod(m, m, m);
 				let first = ring_row(f.river_count - 1);
 				let part = lines.min(RING - first) as f32;
 				let width = ROW_WIDTH as f32 - view_left as f32;
@@ -941,6 +961,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 					let rest = (lines - part as usize) as f32;
 					let _ = c.copy(ring, FRect::new(vl, 0.0, width, rest), FRect::new(0.0, top as f32 + part, width, rest));
 				}
+				ring.set_color_mod(255, 255, 255);
 			}
 			if let Some((a, black)) = deco_atlas {
 				if let Some(t) = self.deco_atlas[a].as_mut() {

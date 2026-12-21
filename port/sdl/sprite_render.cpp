@@ -31,7 +31,7 @@ bool SpriteRender::RingKey::operator==(const RingKey &o) const {
 	for (int i = 0; i < a.waters; i++)
 		if (a.water[i].a != b.water[i].a || a.water[i].b != b.water[i].b) return false;
 	// (the decorations are not in the ring: drawDecorations)
-	return line.bank == o.line.bank && edge == o.edge && water == o.water && paletteHash == o.paletteHash;
+	return line.bank == o.line.bank && paletteHash == o.paletteHash;
 }
 
 void SpriteRender::capture(const rr::Game &g, Frame &f) const {
@@ -100,7 +100,10 @@ void SpriteRender::ensurePalette(Host &host, const uint32_t palette[256]) {
 	if (ring_ < 0) {
 		ring_ = host.makeIndexedTexture(rr::kRowWidth, kRing);
 		indexed_ = ring_ >= 0;
-		if (!indexed_) ring_ = host.makeTexture(rr::kRowWidth, kRing, true);
+		if (!indexed_) {
+			ring_ = host.makeTexture(rr::kRowWidth, kRing, true);
+			ringFlash_ = host.makeTexture(rr::kRowWidth, kRing, true);
+		}
 		ringKeys_.assign(kRing, RingKey{});
 		ringValid_.assign(kRing, false);
 	}
@@ -423,20 +426,33 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 
 	// the lines: line k (0 the newest) is line number riverCount - 1 - k, in the ring's row by it
 	const auto ringRow = [](long n) { return int((kRing - 1) - ((n % kRing) + kRing) % kRing); };
-	// (the rows drawn again go up in runs, one upload a run: all 160 at once when the colours
-	// change, the bridge's explosion flashing them every frame)
+	// (the rows drawn again go up in runs, one upload a run: all 160 at once for another palette)
 	const int lines = int(f.lines.size());
+	// without palette textures: the ring of the frame's colours (the screen being cleared:
+	// none drawn, the first shown black)
+	int ring = ring_;
+	uint32_t mod = 0xFFFFFF;
+	const bool cleared = !indexed_ && !f.colourEdge && !f.colourWater;
+	if (!indexed_) {
+		if (cleared) mod = 0;
+		else if (f.colourEdge == rr::Game::kColourEdge && f.colourWater == rr::Game::kColourWaterFlash) ring = ringFlash_;
+		else if (f.colourEdge != rr::Game::kColourEdge || f.colourWater != rr::Game::kColourWater) {
+			char text[120];
+			std::snprintf(text, sizeof text, "GPU sprites: no ring for the edge $%02X and the water $%02X.", f.colourEdge, f.colourWater);
+			Host::showError("River Raid", text);
+			std::exit(1);
+		}
+	}
 	if (indexed_) ringIndices_.resize(size_t(kRing) * rr::kRowWidth);
-	else scratch_.resize(size_t(kRing) * rr::kRowWidth);
+	else {
+		scratch_.resize(size_t(kRing) * rr::kRowWidth);
+		scratchFlash_.resize(size_t(kRing) * rr::kRowWidth);
+	}
 	std::vector<bool> dirty(size_t(kRing), false);
-	for (int k = 0; k < lines; k++) {
+	for (int k = 0; k < (cleared ? 0 : lines); k++) {
 		RingKey key;
 		key.line = f.lines[size_t(k)];
-		if (!indexed_) {   // (the colours in the pixels)
-			key.edge = f.colourEdge;
-			key.water = f.colourWater;
-			key.paletteHash = paletteHash_;
-		}
+		if (!indexed_) key.paletteHash = paletteHash_;   // (the colours in the pixels)
 		const int row = ringRow(f.riverCount - 1 - k);
 		if (ringValid_[size_t(row)] && ringKeys_[size_t(row)] == key) continue;
 		uint8_t src[rr::kLineBytes];
@@ -463,13 +479,16 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 			dirty[size_t(row)] = true;
 			continue;
 		}
-		const uint32_t colours[4] = {0xFF000000u | palette[0], 0xFF000000u | palette[l.bank], 0xFF000000u | palette[key.edge],
-			0xFF000000u | palette[key.water]};
-		uint32_t *out = &scratch_[size_t(row) * rr::kRowWidth];
+		// into both rings
+		const uint32_t colours[4] = {0xFF000000u | palette[0], 0xFF000000u | palette[l.bank],
+			0xFF000000u | palette[rr::Game::kColourEdge], 0xFF000000u | palette[rr::Game::kColourWater]};
+		const uint32_t flash = 0xFF000000u | palette[rr::Game::kColourWaterFlash];
+		uint32_t *out = &scratch_[size_t(row) * rr::kRowWidth], *outFlash = &scratchFlash_[size_t(row) * rr::kRowWidth];
 		for (int b = 0; b < rr::kLineBytes; b++)
 			for (int p = 0; p < 4; p++) {
-				const uint32_t c = colours[(src[b] >> (6 - 2 * p)) & 3];
-				out[8 * b + 2 * p] = out[8 * b + 2 * p + 1] = c;
+				const int v = (src[b] >> (6 - 2 * p)) & 3;
+				out[8 * b + 2 * p] = out[8 * b + 2 * p + 1] = colours[v];
+				outFlash[8 * b + 2 * p] = outFlash[8 * b + 2 * p + 1] = v == 3 ? flash : colours[v];
 			}
 		ringKeys_[size_t(row)] = key;
 		ringValid_[size_t(row)] = true;
@@ -483,7 +502,10 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		int end = row;
 		while (end < kRing && dirty[size_t(end)]) end++;
 		if (indexed_) host.setIndexedTexture(ring_, row, end - row, &ringIndices_[size_t(row) * rr::kRowWidth]);
-		else host.setTexture(ring_, row, end - row, &scratch_[size_t(row) * rr::kRowWidth]);
+		else {
+			host.setTexture(ring_, row, end - row, &scratch_[size_t(row) * rr::kRowWidth]);
+			host.setTexture(ringFlash_, row, end - row, &scratchFlash_[size_t(row) * rr::kRowWidth]);
+		}
 		row = end;
 	}
 	if (indexed_) {   // the colours: 0 the background, 1 the edges, 2 the water, from 4 the banks
@@ -503,8 +525,10 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 	if (lines > 0) {
 		const int first = ringRow(f.riverCount - 1);
 		const int part = std::min(lines, kRing - first);
-		host.layerTexture(ring_, viewLeft, first, rr::kRowWidth - viewLeft, part, 0, top, rr::kRowWidth - viewLeft, part);
-		if (part < lines) host.layerTexture(ring_, viewLeft, 0, rr::kRowWidth - viewLeft, lines - part, 0, top + part, rr::kRowWidth - viewLeft, lines - part);
+		host.layerTexture(ring, viewLeft, first, rr::kRowWidth - viewLeft, part, 0, top, rr::kRowWidth - viewLeft, part, mod);
+		if (part < lines)
+			host.layerTexture(ring, viewLeft, 0, rr::kRowWidth - viewLeft, lines - part, 0, top + part, rr::kRowWidth - viewLeft, lines - part,
+					mod);
 	}
 
 	drawDecorations(host, f, palette, viewLeft);

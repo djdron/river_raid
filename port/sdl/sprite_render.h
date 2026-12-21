@@ -94,7 +94,6 @@ public:
 private:
 	struct RingKey {
 		Frame::Line line;
-		uint8_t edge = 0, water = 0;
 		uint32_t paletteHash = 0;
 		bool operator==(const RingKey &o) const;
 	};
@@ -106,6 +105,11 @@ private:
 	static constexpr int kRing = 256;
 	static constexpr int kObjAtlasWidth = 128, kObjAtlasHeight = 256;   // the atlas: 7 columns of pictures
 	int ring_ = -1;                         // the ring's texture
+	// Without palette textures two rings of colours, each line drawn into both: the edge and
+	// the water, the edge and the flashing water (a hit bridge); while the screen is cleared
+	// (all colours 0) none drawn, the first shown black by the colour modulation.
+	int ringFlash_ = -1;
+	std::vector<uint32_t> scratchFlash_;
 	// The ring as colour indices where the renderer can (SDL 3.4): 0 the background, 1 the
 	// edges, 2 the water, from 4 the banks' colours (each colour its index, as they come); the
 	// ring's palette gives the colours, so a colour change (the water flashing after a bridge is
