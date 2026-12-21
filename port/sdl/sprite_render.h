@@ -8,6 +8,7 @@
 //   row's colour in it, 2 pixels a dot, stretched x2 or x4 for the wide ones;
 // - the plane, the tank and its shell: white pictures of their shapes, coloured by the
 //   texture's colour modulation (the shell's colour changes every 8 frames);
+//   all these pictures in one atlas;
 // - the plane's bullet and the helicopter's missile: filled rectangles;
 // all in the order drawRiver() draws them, clipped to the river's area. Below it, what
 // drawStatusBar() draws (src/status_bar.h), the same way:
@@ -93,7 +94,6 @@ private:
 		uint32_t paletteHash = 0;
 		bool operator==(const RingKey &o) const;
 	};
-	int picture(Host &host, uint16_t shapes, uint16_t colours, int rows, bool white, const uint32_t palette[256]);
 	void ensurePalette(Host &host, const uint32_t palette[256]);
 	void drawStatus(Host &host, const Status &s, const uint32_t palette[256], int viewLeft);
 
@@ -115,33 +115,30 @@ private:
 	std::vector<RingKey> ringKeys_;         // what each row holds
 	std::vector<bool> ringValid_;
 	uint32_t paletteHash_ = 0;
-	struct Picture {
-		int texture;
-		uint16_t shapes, colours;
-		int rows;
-		bool white;
-	};
-	std::map<std::tuple<uint16_t, uint16_t, int, bool>, Picture> pictures_;
-	// The objects' pictures: one atlas, of colour indices where SDL has palette textures (3.4),
+	// The pictures: one atlas, of colour indices where SDL has palette textures (3.4),
 	// elsewhere of the colours themselves, drawn again from the indices kept here for another
 	// palette. Each picture in a column 18 wide, top down, a column after another (all made
 	// again when it is full), with a border of its own edge's pixels around it (a picture
 	// clipped at the river's edges samples its own edge there, as a texture of its own would);
-	// index 0 transparent, from 1 the Atari colours as they come.
+	// index 0 transparent, 1 white (the plane's, the tank's and the shell's pictures, coloured
+	// by the modulation), from 2 the Atari colours as they come.
+	static constexpr uint8_t kWhite = 1;
 	int objAtlas_ = -1;
 	bool objAtlasTried_ = false;
 	bool objIndexed_ = false;
 	std::vector<uint8_t> objIndices_;       // the atlas's indices (both ways)
 	uint32_t objDrawnHash_ = 0;             // the palette the colours' atlas was drawn in
-	std::map<std::tuple<uint16_t, uint16_t, int>, std::pair<int, int>> objPlaces_;   // (shapes, colours, rows): x, y
+	std::map<std::tuple<uint16_t, uint16_t, int>, std::pair<int, int>> objPlaces_;   // (shapes, colours (0: white), rows): x, y
 	int objX_ = 0, objY_ = 0;
 	uint8_t objIndex_[256] = {};            // an Atari colour's index, 0: none yet
 	uint8_t objColour_[256] = {};           // the colour behind an index from 1
-	int objCount_ = 1;
+	int objCount_ = kWhite + 1;
+	int objResets_ = 0;                     // the times the atlas was made again from empty
 	uint32_t objPalette_[256] = {};
 	bool objPaletteSet_ = false;
 	std::vector<uint8_t> objScratch_;
-	// the place of an object's picture in the atlas (made there the first time), or false
+	// the place of a picture in the atlas (made there the first time), or false: an object's
+	// (its tables bottom up), or with colours 0 a white one (top down)
 	bool objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, const uint32_t palette[256], int &x, int &y);
 	// a rectangle of the atlas's indices into the colours' atlas
 	void objectColours(Host &host, int x, int y, int w, int h, const uint32_t palette[256]);

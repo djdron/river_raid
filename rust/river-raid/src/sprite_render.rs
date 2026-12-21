@@ -6,8 +6,8 @@
 //!   tables the first time it is needed, 2 pixels a dot, stretched x2 or x4 for the wide ones;
 //!   in colour indices with a palette where SDL has palette textures, else in colours, drawn
 //!   again from the indices kept when the palette changes;
-//! - the plane, the tank and its shell: white pictures of their shapes, coloured by the
-//!   texture's colour modulation;
+//! - the plane, the tank and its shell: white pictures of their shapes in the same atlas,
+//!   coloured by the texture's colour modulation;
 //! - the plane's bullet and the helicopter's missile: filled rectangles;
 //!
 //! all in the order draw_river() draws them, clipped to the river's area, into a target texture
@@ -195,8 +195,16 @@ mod palette_sys {
 	}
 }
 
-/// A picture's key: shapes, colours (0: white), rows, white.
-type PictureKey = (u16, u16, i32, bool);
+/// The atlas's index for white (the plane's, the tank's and the shell's pictures, coloured by
+/// the modulation); the Atari colours from the next.
+const WHITE: u8 = 1;
+
+/// A white picture of the frame: shape, rows, its place in the atlas.
+struct White {
+	shape: u16,
+	rows: i32,
+	place: Option<(i32, i32)>,
+}
 
 pub struct SpriteRender<'r, 't> {
 	rom: &'r Rom,
@@ -211,9 +219,9 @@ pub struct SpriteRender<'r, 't> {
 	index_colour: [u8; 256],
 	index_count: usize,
 	ring_colours: Option<[u32; 256]>,
-	/// The objects' pictures where SDL has palette textures: one atlas of colour indices (index
-	/// 0 transparent, from 1 the Atari colours as they come; its palette gives them, so another
-	/// palette changes only it); elsewhere a texture a picture.
+	/// The pictures (the objects', and the plane's, the tank's and the shell's white): one atlas,
+	/// of colour indices where SDL has palette textures (index 0 transparent, WHITE, then the
+	/// Atari colours as they come; its palette gives them, so another palette changes only it).
 	obj_atlas: Option<Texture<'t>>,
 	obj_palette: *mut sdl3::sys::pixels::SDL_Palette,
 	obj_tried: bool,
@@ -229,12 +237,12 @@ pub struct SpriteRender<'r, 't> {
 	obj_indexed: bool,
 	obj_indices: Vec<u8>,
 	obj_drawn: u32,
+	/// the times the atlas was made again from empty
+	obj_resets: u32,
 	ring_keys: Vec<Option<RingKey>>,
 	palette_hash: u32,
-	pictures: HashMap<PictureKey, Texture<'t>>,
 	/// The picture put together (the picture's size)
 	pub layers: Option<Texture<'t>>,
-	scratch: Vec<u32>,
 	charsets: Charsets,
 	/// the panel's characters (3 rows) and the scrolling line's: textures and what they hold
 	/// the atlases of the panel's characters (codes 0-255: 4 colours) and the scrolling line's
@@ -269,16 +277,15 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			obj_y: 0,
 			obj_index: [0; 256],
 			obj_colour: [0; 256],
-			obj_count: 1,
+			obj_count: WHITE as usize + 1,
 			obj_colours: None,
 			obj_indexed: false,
 			obj_indices: Vec::new(),
 			obj_drawn: 0,
+			obj_resets: 0,
 			ring_keys: vec![None; RING],
 			palette_hash: 0,
-			pictures: HashMap::new(),
 			layers: None,
-			scratch: Vec::new(),
 			charsets,
 			atlas: None,
 			atlas_place: [[None; 64]; 2],
@@ -290,26 +297,6 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		t.set_scale_mode(ScaleMode::Nearest);
 		t.set_blend_mode(if opaque { BlendMode::None } else { BlendMode::Blend });
 		Some(t)
-	}
-
-	/// A shape's rows, 2 pixels a dot: white with its rows top down, or each row in its own
-	/// colour with its rows bottom up (the objects' tables).
-	fn shape_pixels(&mut self, key: PictureKey, palette: &[u32; 256]) {
-		let (shapes, colours, rows, white) = key;
-		self.scratch.clear();
-		self.scratch.resize(16 * rows as usize, 0);
-		for r in 0..rows {
-			let i = if white { r } else { rows - 1 - r };
-			let bits = self.rom.at(shapes.wrapping_add(i as u16));
-			let c = if white { 0xFFFF_FFFF } else { 0xFF00_0000 | palette[self.rom.at(colours.wrapping_add(i as u16)) as usize] };
-			for b in 0..8 {
-				if bits & (0x80 >> b) != 0 {
-					let p = (16 * r + 2 * b) as usize;
-					self.scratch[p] = c;
-					self.scratch[p + 1] = c;
-				}
-			}
-		}
 	}
 
 	fn ensure_palette(&mut self, palette: &[u32; 256]) {
@@ -372,9 +359,10 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		}
 	}
 
-	/// The place of an object's picture in the objects' atlas (made there the first time): in a
-	/// column 18 wide, top down, with a border of its own edge's pixels; the atlas made again
-	/// from empty when it or its indices are full. None if it cannot be placed.
+	/// The place of a picture in the atlas (made there the first time): an object's (its tables
+	/// bottom up), or with colours 0 a white one (top down); in a column 18 wide, top down, with
+	/// a border of its own edge's pixels; the atlas made again from empty when it or its indices
+	/// are full. None if it cannot be placed.
 	fn object_place(&mut self, shapes: u16, colours: u16, rows: i32, palette: &[u32; 256]) -> Option<(i32, i32)> {
 		if let Some(&p) = self.obj_places.get(&(shapes, colours, rows)) {
 			return Some(p);
@@ -387,30 +375,37 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			self.obj_x += w;
 			self.obj_y = 0;
 		}
-		let needed = (0..rows).filter(|&r| self.obj_index[self.rom.at(colours.wrapping_add(r as u16)) as usize] == 0).count();
+		let white = colours == 0;
+		let needed = (0..rows).filter(|&r| !white && self.obj_index[self.rom.at(colours.wrapping_add(r as u16)) as usize] == 0).count();
 		if self.obj_x + w > OBJ_ATLAS_WIDTH || self.obj_count + needed > 256 {
 			self.obj_places.clear();
 			self.obj_x = 0;
 			self.obj_y = 0;
 			self.obj_index = [0; 256];
-			self.obj_count = 1;
+			self.obj_count = WHITE as usize + 1;
 			self.obj_indices.iter_mut().for_each(|i| *i = 0);
+			self.obj_resets += 1;
 		}
 		let mut cell = vec![0u8; w * h];
 		for r in 0..rows as usize {
-			let i = rows as usize - 1 - r; // the tables are bottom up
+			// (the objects' tables are bottom up)
+			let i = if white { r } else { rows as usize - 1 - r };
 			let bits = self.rom.at(shapes.wrapping_add(i as u16));
-			let c = self.rom.at(colours.wrapping_add(i as u16)) as usize;
-			if self.obj_index[c] == 0 {
-				self.obj_colour[self.obj_count] = c as u8;
-				self.obj_index[c] = self.obj_count as u8;
-				self.obj_count += 1;
+			let mut index = WHITE;
+			if !white {
+				let c = self.rom.at(colours.wrapping_add(i as u16)) as usize;
+				if self.obj_index[c] == 0 {
+					self.obj_colour[self.obj_count] = c as u8;
+					self.obj_index[c] = self.obj_count as u8;
+					self.obj_count += 1;
+				}
+				index = self.obj_index[c];
 			}
 			let row = &mut cell[w * (r + 1)..w * (r + 2)];
 			for b in 0..8 {
 				if bits & (0x80 >> b) != 0 {
-					row[1 + 2 * b] = self.obj_index[c];
-					row[2 + 2 * b] = self.obj_index[c];
+					row[1 + 2 * b] = index;
+					row[2 + 2 * b] = index;
 				}
 			}
 			row[0] = row[1];
@@ -440,26 +435,17 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		let mut out = vec![0u32; w * h];
 		for r in 0..h {
 			for c in 0..w {
-				let i = self.obj_indices[(y + r) * OBJ_ATLAS_WIDTH + x + c] as usize;
-				if i != 0 {
-					out[r * w + c] = 0xFF00_0000 | palette[self.obj_colour[i] as usize];
-				}
+				let i = self.obj_indices[(y + r) * OBJ_ATLAS_WIDTH + x + c];
+				out[r * w + c] = match i {
+					0 => 0,
+					WHITE => 0xFFFF_FFFF,
+					_ => 0xFF00_0000 | palette[self.obj_colour[i as usize] as usize],
+				};
 			}
 		}
 		if let Some(t) = self.obj_atlas.as_mut() {
 			let _ = t.update(Rect::new(x as i32, y as i32, w as u32, h as u32), &bytes(&out), w * 4);
 		}
-	}
-
-	fn picture(&mut self, shapes: u16, colours: u16, rows: i32, white: bool, palette: &[u32; 256]) -> Option<PictureKey> {
-		let key = (shapes, if white { 0 } else { colours }, rows, white);
-		if !self.pictures.contains_key(&key) {
-			let mut t = self.texture(16, rows as u32, false)?;
-			self.shape_pixels(key, palette);
-			let _ = t.update(None, &bytes(&self.scratch), 16 * 4);
-			self.pictures.insert(key, t);
-		}
-		Some(key)
 	}
 
 	/// The frame's river area and the rows below it put together into `layers` (w x h, the
@@ -641,21 +627,39 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			}
 			self.obj_indices = vec![0; OBJ_ATLAS_WIDTH * OBJ_ATLAS_HEIGHT];
 		}
+		// the objects', then the plane's, the tank's and the shell's (white); all placed again if
+		// the atlas was made again from empty meanwhile
 		let mut atlas_draws: Vec<(FRect, FRect)> = Vec::new();
+		let mut whites = [
+			White { shape: f.plane, rows: 14, place: None },
+			White { shape: f.tank, rows: 11, place: None },
+			White { shape: f.shell, rows: 16, place: None },
+		];
 		if f.valid && self.obj_atlas.is_some() {
-			for o in &f.objects {
-				let rows = o.height as i32 + 1;
-				if let Some((x, y)) = self.object_place(o.shapes, o.colours, rows, palette) {
-					let dx = 2 * (o.x as i32 - 32) - view_left;
-					atlas_draws.push((
-						FRect::new(x as f32, y as f32, 16.0, rows as f32),
-						FRect::new(dx as f32, (o.top - 8) as f32, (16 * dot_width(o.size)) as f32, rows as f32),
-					));
+			let mut resets = None;
+			while resets != Some(self.obj_resets) {
+				resets = Some(self.obj_resets);
+				atlas_draws.clear();
+				for o in &f.objects {
+					let rows = o.height as i32 + 1;
+					if let Some((x, y)) = self.object_place(o.shapes, o.colours, rows, palette) {
+						let dx = 2 * (o.x as i32 - 32) - view_left;
+						atlas_draws.push((
+							FRect::new(x as f32, y as f32, 16.0, rows as f32),
+							FRect::new(dx as f32, (o.top - 8) as f32, (16 * dot_width(o.size)) as f32, rows as f32),
+						));
+					}
+				}
+				if f.sprites_shown {
+					for w in whites.iter_mut() {
+						w.place = self.object_place(w.shape, 0, w.rows, palette);
+					}
 				}
 			}
 			if self.obj_indexed {
 				let mut argb = [0u32; 256]; // index 0: transparent
-				for i in 1..self.obj_count {
+				argb[WHITE as usize] = 0xFFFF_FFFF;
+				for i in WHITE as usize + 1..self.obj_count {
 					argb[i] = 0xFF00_0000 | palette[self.obj_colour[i] as usize];
 				}
 				if self.obj_colours != Some(argb) {
@@ -695,28 +699,29 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				}
 			}
 			if f.valid && f.sprites_shown {
-				let mut white = |c: &mut WindowCanvas, shape: u16, rows: i32, x: u8, line: i32, colour: u8| {
-					if let Some(k) = self.picture(shape, 0, rows, true, palette) {
-						let t = self.pictures.get_mut(&k).unwrap();
+				let mut white = |c: &mut WindowCanvas, w: &White, x: u8, line: i32, colour: u8| {
+					if let (Some((sx, sy)), Some(t)) = (w.place, self.obj_atlas.as_mut()) {
 						let m = palette[colour as usize];
 						t.set_color_mod((m >> 16) as u8, (m >> 8) as u8, m as u8);
-						let dst = FRect::new((2 * (x as i32 - 32) - view_left) as f32, (line - 8) as f32, 16.0, rows as f32);
-						let _ = c.copy(t, FRect::new(0.0, 0.0, 16.0, rows as f32), dst);
+						let rows = w.rows as f32;
+						let dst = FRect::new((2 * (x as i32 - 32) - view_left) as f32, (line - 8) as f32, 16.0, rows);
+						let _ = c.copy(t, FRect::new(sx as f32, sy as f32, 16.0, rows), dst);
+						t.set_color_mod(255, 255, 255);
 					}
 				};
 				let fill = |c: &mut WindowCanvas, x: i32, y: i32, w: i32, h: i32, colour: u8| {
 					c.set_draw_color(rgb(palette[colour as usize]));
 					let _ = c.fill_rect(FRect::new(x as f32, y as f32, w as f32, h as f32));
 				};
-				white(c, f.plane, 14, f.plane_x, 0xAA, f.plane_colour);
+				white(c, &whites[0], f.plane_x, 0xAA, f.plane_colour);
 				if let Some(top) = f.bullet {
 					fill(c, 2 * (f.plane_x as i32 + 4 - 32) - view_left, top - 8, 2, 8, f.plane_colour);
 				}
-				white(c, f.tank, 11, f.tank_x, f.tank_y as i32, 0x00);
+				white(c, &whites[1], f.tank_x, f.tank_y as i32, 0x00);
 				if let Some((x, y)) = f.missile {
 					fill(c, 2 * (x as i32 - 32) - view_left, y as i32 - 8, 8, 1, f.shell_colour);
 				}
-				white(c, f.shell, 16, f.shell_x, f.shell_y as i32, f.shell_colour);
+				white(c, &whites[2], f.shell_x, f.shell_y as i32, f.shell_colour);
 			}
 			// below the river, in draw_status_bar()'s order, clipped to columns VIS_FIRST..=VIS_LAST
 			if st.valid {
