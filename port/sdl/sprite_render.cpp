@@ -105,7 +105,6 @@ void SpriteRender::ensurePalette(Host &host, const uint32_t palette[256]) {
 		ringValid_.assign(kRing, false);
 	}
 	if (!indexed_) std::fill(ringValid_.begin(), ringValid_.end(), false);   // (indices: only the palette changes)
-	atlasesValid_ = false;
 	// the objects' pictures carry their colours: made again
 	for (auto &[key, p] : pictures_) {
 		if (p.white) continue;
@@ -154,20 +153,6 @@ void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPane
 	s.pal = pal;
 }
 
-void SpriteRender::mode6(const uint8_t *text, int count, const uint8_t *charset, const uint8_t colours[4],
-		const uint32_t palette[256], int width, int y) {
-	for (int c = 0; c < count; c++) {
-		const uint8_t code = text[c];
-		const uint8_t *glyph = charset + (code & 0x3F) * 8;
-		const uint32_t colour = 0xFF000000u | palette[colours[code >> 6]];
-		for (int row = 0; row < 8; row++)
-			for (int bit = 0; bit < 8; bit++) {
-				uint32_t *p = &scratch_[size_t((y + row) * width + c * 16 + bit * 2)];
-				p[0] = p[1] = glyph[row] & (0x80 >> bit) ? colour : 0;
-			}
-	}
-}
-
 // drawStatusBar()'s order: the grey, the needle, the panel's characters over them, the logo,
 // the scrolling line over it; all clipped to columns kVisFirst..kVisLast (its plot()).
 void SpriteRender::drawStatus(Host &host, const Status &s, const uint32_t palette[256], int viewLeft) {
@@ -179,29 +164,49 @@ void SpriteRender::drawStatus(Host &host, const Status &s, const uint32_t palett
 			layout.panelBottom + 1 - rr::kPanelTop, palette[0x06]);
 	host.layerFill(2 * (rr::needlePosition(s.fuel) - 32) - viewLeft, layout.needleTop, 4, 10, palette[0x1E]);
 
-	// the atlases: every character (codes 0-63) in each colour (codes 0-255 in 4 rows of 64)
-	constexpr int kAtlasWidth = 64 * 16;
-	if (panelAtlas_ < 0) panelAtlas_ = host.makeTexture(kAtlasWidth, 32, false);
-	if (scrollerAtlas_ < 0) scrollerAtlas_ = host.makeTexture(kAtlasWidth, 8, false);
-	if (!atlasesValid_ || atlasCharsets_ != s.charsets) {
-		uint8_t codes[256];
-		for (int c = 0; c < 256; c++) codes[c] = uint8_t(c);
-		scratch_.assign(size_t(kAtlasWidth * 32), 0);
-		for (int r = 0; r < 4; r++) mode6(codes + 64 * r, 64, s.charsets->panel, rr::kPanelColours, palette, kAtlasWidth, 8 * r);
-		host.setTexture(panelAtlas_, 0, 32, scratch_.data());
-		static const uint8_t kColours[4] = {rr::kScrollerColour, rr::kScrollerColour, rr::kScrollerColour, rr::kScrollerColour};
-		scratch_.assign(size_t(kAtlasWidth * 8), 0);
-		mode6(codes, 64, s.charsets->scroller, kColours, palette, kAtlasWidth, 0);
-		host.setTexture(scrollerAtlas_, 0, 8, scratch_.data());
+	// the atlas: each shape of both sets once (the character sets do not change while running,
+	// the colours are the colour modulation's: drawn once)
+	constexpr int kAtlasWidth = 64 * 16, kAtlasRows = 2;
+	if (atlas_ < 0) atlas_ = host.makeTexture(kAtlasWidth, 8 * kAtlasRows, false);
+	if (atlas_ >= 0 && atlasCharsets_ != s.charsets) {
+		scratch_.assign(size_t(kAtlasWidth * 8 * kAtlasRows), 0);
+		const uint8_t *sets[2] = {s.charsets->panel, s.charsets->scroller};
+		std::vector<const uint8_t *> shapes;   // the shapes placed, by place
+		for (int set = 0; set < 2; set++)
+			for (int c = 0; c < 64; c++) {
+				const uint8_t *g = sets[set] + c * 8;
+				uint8_t &place = atlasPlace_[set][c];
+				if (std::all_of(g, g + 8, [](uint8_t b) { return b == 0; })) {
+					place = 255;   // blank: nothing to draw
+					continue;
+				}
+				size_t i = 0;
+				while (i < shapes.size() && std::memcmp(shapes[i], g, 8)) i++;
+				if (i == shapes.size()) {
+					shapes.push_back(g);
+					const int x0 = int(i % 64) * 16, y0 = int(i / 64) * 8;
+					for (int row = 0; row < 8; row++)
+						for (int bit = 0; bit < 8; bit++)
+							if (g[row] & (0x80 >> bit))
+								scratch_[size_t((y0 + row) * kAtlasWidth + x0 + 2 * bit)] =
+										scratch_[size_t((y0 + row) * kAtlasWidth + x0 + 2 * bit + 1)] = 0xFFFFFFFFu;
+				}
+				place = uint8_t(i);
+			}
+		host.setTexture(atlas_, 0, 8 * kAtlasRows, scratch_.data());
 		atlasCharsets_ = s.charsets;
-		atlasesValid_ = true;
 	}
-	// a character: its code's place in an atlas, to column x of row y
-	const auto character = [&](int atlas, uint8_t code, int x, int y) {
-		host.layerTexture(atlas, (code & 0x3F) * 16, (code >> 6) * 8, 16, 8, x - viewLeft, y, 16, 8);
+	// a character of a set: its shape's place in the atlas, in its colour, to column x of row y
+	const auto character = [&](int set, uint8_t code, uint8_t colour, int x, int y) {
+		const uint8_t place = atlasPlace_[set][code & 0x3F];
+		if (place == 255 || atlas_ < 0) return;
+		host.layerTexture(atlas_, (place % 64) * 16, (place / 64) * 8, 16, 8, x - viewLeft, y, 16, 8, palette[colour]);
 	};
 	for (int r = 0; r < 3; r++)
-		for (int c = 0; c < 20; c++) character(panelAtlas_, s.panel[r * 20 + c], rr::kNormalLeft + 16 * c, layout.rows[r]);
+		for (int c = 0; c < 20; c++) {
+			const uint8_t code = s.panel[r * 20 + c];
+			character(0, code, rr::kPanelColours[code >> 6], rr::kNormalLeft + 16 * c, layout.rows[r]);
+		}
 
 	for (int k = 0; k < 7; k++) {
 		const uint32_t colour = palette[rom_.logoColour(6 - k)];
@@ -211,8 +216,8 @@ void SpriteRender::drawStatus(Host &host, const Status &s, const uint32_t palett
 	}
 
 	for (int i = 0; i < rr::kScrollerChars; i++)   // (one colour: the codes' bits 7-6 do not matter)
-		character(scrollerAtlas_, uint8_t(rom_.scrollerText(s.scroller.textLo + unsigned(i)) & 0x3F),
-				2 + 2 * s.scroller.fineScroll + 16 * i, layout.scrollerTop);
+		character(1, rom_.scrollerText(s.scroller.textLo + unsigned(i)), rr::kScrollerColour, 2 + 2 * s.scroller.fineScroll + 16 * i,
+				layout.scrollerTop);
 }
 
 void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint32_t palette[256], int viewLeft) {

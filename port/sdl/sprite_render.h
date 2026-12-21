@@ -12,9 +12,10 @@
 // all in the order drawRiver() draws them, clipped to the river's area. Below it, what
 // drawStatusBar() draws (src/status_bar.h), the same way:
 // - the panel's grey, the fuel needle and the logo's rows: filled rectangles;
-// - the panel's 3 rows of characters and the scrolling line's 25: each character copied from an
-//   atlas of its character set (every character in each of its colours, drawn once), as ANTIC
-//   draws text from character codes; the line at its fine scroll.
+// - the panel's 3 rows of characters and the scrolling line's 25: each character copied from
+//   one atlas of the shapes of both character sets (each shape once, white, drawn once), in
+//   its colour by the texture's colour modulation, as ANTIC draws text from character codes;
+//   the line at its fine scroll.
 // So the host's pixels are not needed for the picture at all.
 //
 // capture() takes what the frame shows where drawRiver() would draw it (Game::afterDisplay):
@@ -95,10 +96,6 @@ private:
 	int picture(Host &host, uint16_t shapes, uint16_t colours, int rows, bool white, const uint32_t palette[256]);
 	void ensurePalette(Host &host, const uint32_t palette[256]);
 	void drawStatus(Host &host, const Status &s, const uint32_t palette[256], int viewLeft);
-	// a row of mode 6 characters into scratch_ (kNormalLeft's 2 pixels a colour clock), rows
-	// 8 high, at row y of a picture `width` wide
-	void mode6(const uint8_t *text, int count, const uint8_t *charset, const uint8_t colours[4],
-			const uint32_t palette[256], int width, int y);
 
 	const rr::Rom &rom_;
 	static constexpr int kRing = 256;
@@ -125,12 +122,12 @@ private:
 	};
 	std::map<std::tuple<uint16_t, uint16_t, int, bool>, Picture> pictures_;
 	std::vector<uint32_t> scratch_;
-	// the atlases of the panel's and the scrolling line's characters: the 64 characters in a
-	// row, 16 x 8 each, in a row of each colour (the panel's 4 by bits 7-6 of a code; the line's
-	// 1); drawn again for another palette
-	int panelAtlas_ = -1, scrollerAtlas_ = -1;
-	bool atlasesValid_ = false;
+	// The atlas of the characters' shapes: the panel's and the scrolling line's character sets'
+	// shapes, each shape once (the same letters in both sets, at other codes), 16 x 8 each, 64 in
+	// a row, white; a code's place in it by set (0 the panel's, 1 the line's), 255: blank.
+	int atlas_ = -1;
 	const rr::Charsets *atlasCharsets_ = nullptr;
+	uint8_t atlasPlace_[2][64] = {};
 };
 
 }  // namespace host
