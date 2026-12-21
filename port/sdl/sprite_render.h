@@ -99,6 +99,7 @@ private:
 
 	const rr::Rom &rom_;
 	static constexpr int kRing = 256;
+	static constexpr int kObjAtlasWidth = 512, kObjAtlasHeight = 256;   // the objects' atlas
 	int ring_ = -1;                         // the ring's texture
 	// The ring as colour indices where the renderer can (SDL 3.4): 0 the background, 1 the
 	// edges, 2 the water, from 4 the banks' colours (each colour its index, as they come); the
@@ -121,6 +122,23 @@ private:
 		bool white;
 	};
 	std::map<std::tuple<uint16_t, uint16_t, int, bool>, Picture> pictures_;
+	// The objects' pictures where SDL has palette textures (3.4): one atlas of colour indices,
+	// each picture in a column 18 wide, top down, a column after another (all made again when
+	// it is full), with a border of its own edge's pixels around it (a picture clipped at the
+	// river's edges samples its own edge there, as a texture of its own would); index 0 transparent, from 1 the Atari colours as they come, the atlas's
+	// palette giving them, so another palette changes only it. Elsewhere a texture a picture.
+	int objAtlas_ = -1;
+	bool objAtlasTried_ = false;
+	std::map<std::tuple<uint16_t, uint16_t, int>, std::pair<int, int>> objPlaces_;   // (shapes, colours, rows): x, y
+	int objX_ = 0, objY_ = 0;
+	uint8_t objIndex_[256] = {};            // an Atari colour's index, 0: none yet
+	uint8_t objColour_[256] = {};           // the colour behind an index from 1
+	int objCount_ = 1;
+	uint32_t objPalette_[256] = {};
+	bool objPaletteSet_ = false;
+	std::vector<uint8_t> objScratch_;
+	// the place of an object's picture in the atlas (made there the first time), or false
+	bool objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, int &x, int &y);
 	std::vector<uint32_t> scratch_;
 	// The atlas of the characters' shapes: the panel's and the scrolling line's character sets'
 	// shapes, each shape once (the same letters in both sets, at other codes), 16 x 8 each, 64 in

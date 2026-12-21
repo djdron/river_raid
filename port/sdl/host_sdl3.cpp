@@ -492,7 +492,7 @@ void Host::setTexture(int id, int y, int h, const uint32_t *argb) {
 	SDL_UpdateTexture(t, &rect, argb, int(w) * int(sizeof(uint32_t)));
 }
 
-int Host::makeIndexedTexture(int w, int h) {
+int Host::makeIndexedTexture(int w, int h, bool opaque) {
 #if SDL_VERSION_ATLEAST(3, 4, 0)
 	Impl &m = *impl_;
 	SDL_Texture *t = SDL_CreateTexture(m.renderer, SDL_PIXELFORMAT_INDEX8, SDL_TEXTUREACCESS_STATIC, w, h);
@@ -505,12 +505,13 @@ int Host::makeIndexedTexture(int w, int h) {
 	}
 	m.palettes.push_back(p);
 	SDL_SetTextureScaleMode(t, SDL_SCALEMODE_NEAREST);
-	SDL_SetTextureBlendMode(t, SDL_BLENDMODE_NONE);
+	SDL_SetTextureBlendMode(t, opaque ? SDL_BLENDMODE_NONE : SDL_BLENDMODE_BLEND);
 	m.layerTextures.push_back(t);
 	return int(m.layerTextures.size()) - 1;
 #else
 	(void)w;
 	(void)h;
+	(void)opaque;
 	return -1;
 #endif
 }
@@ -523,17 +524,22 @@ void Host::setIndexedTexture(int id, int y, int h, const uint8_t *indices) {
 	SDL_UpdateTexture(t, &rect, indices, int(w));
 }
 
-void Host::setTexturePalette(int id, const uint32_t rgb[256]) {
+void Host::setIndexedTexture(int id, int x, int y, int w, int h, const uint8_t *indices) {
+	const SDL_Rect rect{x, y, w, h};
+	SDL_UpdateTexture(impl_->layerTextures[size_t(id)], &rect, indices, w);
+}
+
+void Host::setTexturePalette(int id, const uint32_t argb[256]) {
 #if SDL_VERSION_ATLEAST(3, 4, 0)
 	SDL_Palette *p = SDL_GetTexturePalette(impl_->layerTextures[size_t(id)]);
 	if (!p) return;
 	SDL_Color colours[256];
 	for (int c = 0; c < 256; c++)
-		colours[c] = SDL_Color{Uint8(rgb[c] >> 16), Uint8(rgb[c] >> 8), Uint8(rgb[c]), 255};
+		colours[c] = SDL_Color{Uint8(argb[c] >> 16), Uint8(argb[c] >> 8), Uint8(argb[c]), Uint8(argb[c] >> 24)};
 	SDL_SetPaletteColors(p, colours, 0, 256);
 #else
 	(void)id;
-	(void)rgb;
+	(void)argb;
 #endif
 }
 

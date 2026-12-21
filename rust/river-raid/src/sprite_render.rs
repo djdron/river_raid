@@ -38,6 +38,9 @@ const RIVER_LINES: usize = 160;
 const FIRST_COLUMN: i32 = 24;
 const LAST_COLUMN: i32 = 359;
 const RING: usize = 256;
+/// The objects' atlas (palette textures).
+const OBJ_ATLAS_WIDTH: usize = 512;
+const OBJ_ATLAS_HEIGHT: usize = 256;
 
 fn dot_width(size: u8) -> i32 {
 	match size & 3 {
@@ -206,6 +209,19 @@ pub struct SpriteRender<'r, 't> {
 	index_colour: [u8; 256],
 	index_count: usize,
 	ring_colours: Option<[u32; 256]>,
+	/// The objects' pictures where SDL has palette textures: one atlas of colour indices (index
+	/// 0 transparent, from 1 the Atari colours as they come; its palette gives them, so another
+	/// palette changes only it); elsewhere a texture a picture.
+	obj_atlas: Option<Texture<'t>>,
+	obj_palette: *mut sdl3::sys::pixels::SDL_Palette,
+	obj_tried: bool,
+	obj_places: HashMap<(u16, u16, i32), (i32, i32)>,
+	obj_x: usize,
+	obj_y: usize,
+	obj_index: [u8; 256],
+	obj_colour: [u8; 256],
+	obj_count: usize,
+	obj_colours: Option<[u32; 256]>,
 	ring_keys: Vec<Option<RingKey>>,
 	palette_hash: u32,
 	pictures: HashMap<PictureKey, Texture<'t>>,
@@ -238,6 +254,16 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			index_colour: [0; 256],
 			index_count: 4,
 			ring_colours: None,
+			obj_atlas: None,
+			obj_palette: std::ptr::null_mut(),
+			obj_tried: false,
+			obj_places: HashMap::new(),
+			obj_x: 0,
+			obj_y: 0,
+			obj_index: [0; 256],
+			obj_colour: [0; 256],
+			obj_count: 1,
+			obj_colours: None,
 			ring_keys: vec![None; RING],
 			palette_hash: 0,
 			pictures: HashMap::new(),
@@ -286,7 +312,10 @@ impl<'r, 't> SpriteRender<'r, 't> {
 		}
 		self.palette_hash = h;
 		if self.ring.is_none() {
-			self.ring = self.indexed_texture(ROW_WIDTH as u32, RING as u32);
+			if let Some((t, p)) = self.indexed_texture(ROW_WIDTH as u32, RING as u32, true) {
+				self.ring = Some(t);
+				self.ring_palette = p;
+			}
 			if self.ring.is_none() {
 				self.ring = self.texture(ROW_WIDTH as u32, RING as u32, true);
 			}
@@ -308,9 +337,9 @@ impl<'r, 't> SpriteRender<'r, 't> {
 	/// A texture of 8-bit colour indices with a palette of its own (opaque, blocky), the palette
 	/// kept in ring_palette; None where SDL has no palette textures.
 	#[cfg(sdl_palette)]
-	fn indexed_texture(&mut self, w: u32, h: u32) -> Option<Texture<'t>> {
+	fn indexed_texture(&self, w: u32, h: u32, opaque: bool) -> Option<(Texture<'t>, *mut sdl3::sys::pixels::SDL_Palette)> {
 		let mut t = self.creator.create_texture_static(PixelFormat::from(PixelFormatEnum::Index8), w, h).ok()?;
-		unsafe {
+		let p = unsafe {
 			let p = sdl3::sys::pixels::SDL_CreatePalette(256);
 			if p.is_null() {
 				return None;
@@ -319,15 +348,77 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				sdl3::sys::pixels::SDL_DestroyPalette(p);
 				return None;
 			}
-			self.ring_palette = p;
-		}
+			p
+		};
 		t.set_scale_mode(ScaleMode::Nearest);
-		t.set_blend_mode(BlendMode::None);
-		Some(t)
+		t.set_blend_mode(if opaque { BlendMode::None } else { BlendMode::Blend });
+		Some((t, p))
 	}
 	#[cfg(not(sdl_palette))]
-	fn indexed_texture(&mut self, _w: u32, _h: u32) -> Option<Texture<'t>> {
+	fn indexed_texture(&self, _w: u32, _h: u32, _opaque: bool) -> Option<(Texture<'t>, *mut sdl3::sys::pixels::SDL_Palette)> {
 		None
+	}
+
+	/// A palette's colours, 0xAARRGGBB each.
+	fn set_palette(p: *mut sdl3::sys::pixels::SDL_Palette, argb: &[u32; 256]) {
+		let c = argb.map(|v| sdl3::sys::pixels::SDL_Color { r: (v >> 16) as u8, g: (v >> 8) as u8, b: v as u8, a: (v >> 24) as u8 });
+		unsafe {
+			sdl3::sys::pixels::SDL_SetPaletteColors(p, c.as_ptr(), 0, 256);
+		}
+	}
+
+	/// The place of an object's picture in the objects' atlas (made there the first time): in a
+	/// column 18 wide, top down, with a border of its own edge's pixels; the atlas made again
+	/// from empty when it or its indices are full. None if it cannot be placed.
+	fn object_place(&mut self, shapes: u16, colours: u16, rows: i32) -> Option<(i32, i32)> {
+		if let Some(&p) = self.obj_places.get(&(shapes, colours, rows)) {
+			return Some(p);
+		}
+		let (w, h) = (18usize, rows as usize + 2);
+		if h > OBJ_ATLAS_HEIGHT {
+			return None;
+		}
+		if self.obj_y + h > OBJ_ATLAS_HEIGHT {
+			self.obj_x += w;
+			self.obj_y = 0;
+		}
+		let needed = (0..rows).filter(|&r| self.obj_index[self.rom.at(colours.wrapping_add(r as u16)) as usize] == 0).count();
+		if self.obj_x + w > OBJ_ATLAS_WIDTH || self.obj_count + needed > 256 {
+			self.obj_places.clear();
+			self.obj_x = 0;
+			self.obj_y = 0;
+			self.obj_index = [0; 256];
+			self.obj_count = 1;
+		}
+		let mut cell = vec![0u8; w * h];
+		for r in 0..rows as usize {
+			let i = rows as usize - 1 - r; // the tables are bottom up
+			let bits = self.rom.at(shapes.wrapping_add(i as u16));
+			let c = self.rom.at(colours.wrapping_add(i as u16)) as usize;
+			if self.obj_index[c] == 0 {
+				self.obj_colour[self.obj_count] = c as u8;
+				self.obj_index[c] = self.obj_count as u8;
+				self.obj_count += 1;
+			}
+			let row = &mut cell[w * (r + 1)..w * (r + 2)];
+			for b in 0..8 {
+				if bits & (0x80 >> b) != 0 {
+					row[1 + 2 * b] = self.obj_index[c];
+					row[2 + 2 * b] = self.obj_index[c];
+				}
+			}
+			row[0] = row[1];
+			row[17] = row[16];
+		}
+		cell.copy_within(w..2 * w, 0);
+		cell.copy_within(w * (h - 2)..w * (h - 1), w * (h - 1));
+		if let Some(t) = self.obj_atlas.as_mut() {
+			let _ = t.update(Rect::new(self.obj_x as i32, self.obj_y as i32, w as u32, h as u32), &cell, w);
+		}
+		let place = (self.obj_x as i32 + 1, self.obj_y as i32 + 1);
+		self.obj_places.insert((shapes, colours, rows), place);
+		self.obj_y += h;
+		Some(place)
 	}
 
 	fn picture(&mut self, shapes: u16, colours: u16, rows: i32, white: bool, palette: &[u32; 256]) -> Option<PictureKey> {
@@ -461,10 +552,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				colours[i] = palette[self.index_colour[i] as usize];
 			}
 			if self.ring_colours != Some(colours) {
-				let c = colours.map(|v| sdl3::sys::pixels::SDL_Color { r: (v >> 16) as u8, g: (v >> 8) as u8, b: v as u8, a: 255 });
-				unsafe {
-					sdl3::sys::pixels::SDL_SetPaletteColors(self.ring_palette, c.as_ptr(), 0, 256);
-				}
+				Self::set_palette(self.ring_palette, &colours.map(|c| 0xFF00_0000 | c));
 				self.ring_colours = Some(colours);
 			}
 		}
@@ -502,9 +590,39 @@ impl<'r, 't> SpriteRender<'r, 't> {
 				let _ = t.update(None, &bytes(&out), ATLAS_WIDTH * 4);
 			}
 		}
+		// the objects' atlas where SDL has palette textures: the pictures placed (new colours given
+		// indices) and the palette set first, then drawn
+		if !self.obj_tried {
+			self.obj_tried = true;
+			if let Some((t, p)) = self.indexed_texture(OBJ_ATLAS_WIDTH as u32, OBJ_ATLAS_HEIGHT as u32, false) {
+				self.obj_atlas = Some(t);
+				self.obj_palette = p;
+			}
+		}
+		let mut atlas_draws: Vec<(FRect, FRect)> = Vec::new();
+		if f.valid && self.obj_atlas.is_some() {
+			for o in &f.objects {
+				let rows = o.height as i32 + 1;
+				if let Some((x, y)) = self.object_place(o.shapes, o.colours, rows) {
+					let dx = 2 * (o.x as i32 - 32) - view_left;
+					atlas_draws.push((
+						FRect::new(x as f32, y as f32, 16.0, rows as f32),
+						FRect::new(dx as f32, (o.top - 8) as f32, (16 * dot_width(o.size)) as f32, rows as f32),
+					));
+				}
+			}
+			let mut argb = [0u32; 256]; // index 0: transparent
+			for i in 1..self.obj_count {
+				argb[i] = 0xFF00_0000 | palette[self.obj_colour[i] as usize];
+			}
+			if self.obj_colours != Some(argb) {
+				Self::set_palette(self.obj_palette, &argb);
+				self.obj_colours = Some(argb);
+			}
+		}
 		// the pictures needed, made first (the drawing below only borrows them)
 		let mut draws: Vec<(PictureKey, FRect, u8)> = Vec::new();
-		if f.valid {
+		if f.valid && self.obj_atlas.is_none() {
 			for o in &f.objects {
 				let rows = o.height as i32 + 1;
 				if let Some(k) = self.picture(o.shapes, o.colours, rows, false, palette) {
@@ -537,6 +655,11 @@ impl<'r, 't> SpriteRender<'r, 't> {
 			for (k, dst) in draws.iter().map(|d| (d.0, d.1)) {
 				let t = &self.pictures[&k];
 				let _ = c.copy(t, FRect::new(0.0, 0.0, 16.0, k.2 as f32), dst);
+			}
+			if let Some(t) = self.obj_atlas.as_ref() {
+				for &(src, dst) in &atlas_draws {
+					let _ = c.copy(t, src, dst);
+				}
 			}
 			if f.valid && f.sprites_shown {
 				let mut white = |c: &mut WindowCanvas, shape: u16, rows: i32, x: u8, line: i32, colour: u8| {
@@ -642,9 +765,12 @@ impl<'r, 't> SpriteRender<'r, 't> {
 
 impl Drop for SpriteRender<'_, '_> {
 	fn drop(&mut self) {
-		self.ring = None; // (the texture first, then its palette)
-		if !self.ring_palette.is_null() {
-			unsafe { sdl3::sys::pixels::SDL_DestroyPalette(self.ring_palette) };
+		self.ring = None; // (the textures first, then their palettes)
+		self.obj_atlas = None;
+		for p in [self.ring_palette, self.obj_palette] {
+			if !p.is_null() {
+				unsafe { sdl3::sys::pixels::SDL_DestroyPalette(p) };
+			}
 		}
 	}
 }

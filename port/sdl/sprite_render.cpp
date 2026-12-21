@@ -142,6 +142,60 @@ int SpriteRender::picture(Host &host, uint16_t shapes, uint16_t colours, int row
 	return t;
 }
 
+bool SpriteRender::objectPlace(Host &host, uint16_t shapes, uint16_t colours, int rows, int &x, int &y) {
+	const auto key = std::make_tuple(shapes, colours, rows);
+	const auto it = objPlaces_.find(key);
+	if (it != objPlaces_.end()) {
+		x = it->second.first;
+		y = it->second.second;
+		return true;
+	}
+	if (rows + 2 > kObjAtlasHeight) return false;
+	if (objY_ + rows + 2 > kObjAtlasHeight) {   // the next column
+		objX_ += 18;
+		objY_ = 0;
+	}
+	// the colours this picture needs; with the atlas or the indices full, all made again
+	bool fits = objX_ + 18 <= kObjAtlasWidth;
+	int needed = 0;
+	for (int r = 0; r < rows; r++) {
+		const uint8_t c = rom_.at(uint16_t(colours + r));
+		if (!objIndex_[c]) needed++;
+	}
+	if (objCount_ + needed > 256) fits = false;
+	if (!fits) {
+		objPlaces_.clear();
+		objX_ = objY_ = 0;
+		std::fill(std::begin(objIndex_), std::end(objIndex_), uint8_t(0));
+		objCount_ = 1;
+	}
+	// the picture at (1, 1) of an 18 x (rows + 2) cell, its edges repeated around it
+	const int w = 18, h = rows + 2;
+	objScratch_.assign(size_t(w * h), 0);
+	for (int r = 0; r < rows; r++) {
+		const int i = rows - 1 - r;   // the tables are bottom up
+		const uint8_t bits = rom_.at(uint16_t(shapes + i));
+		const uint8_t c = rom_.at(uint16_t(colours + i));
+		if (!objIndex_[c]) {
+			objColour_[objCount_] = c;
+			objIndex_[c] = uint8_t(objCount_++);
+		}
+		uint8_t *row = &objScratch_[size_t(w * (r + 1))];
+		for (int b = 0; b < 8; b++)
+			if (bits & (0x80 >> b)) row[1 + 2 * b] = row[2 + 2 * b] = objIndex_[c];
+		row[0] = row[1];
+		row[17] = row[16];
+	}
+	std::memcpy(&objScratch_[0], &objScratch_[size_t(w)], size_t(w));
+	std::memcpy(&objScratch_[size_t(w * (h - 1))], &objScratch_[size_t(w * (h - 2))], size_t(w));
+	host.setIndexedTexture(objAtlas_, objX_, objY_, w, h, objScratch_.data());
+	x = objX_ + 1;
+	y = objY_ + 1;
+	objPlaces_.emplace(key, std::make_pair(x, y));
+	objY_ += h;
+	return true;
+}
+
 void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
 		const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s) {
 	s.valid = true;
@@ -299,7 +353,9 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 		colours[2] = palette[f.colourWater];
 		for (int i = 4; i < indexCount_; i++) colours[i] = palette[indexColour_[i]];
 		if (!ringPaletteSet_ || std::memcmp(colours, ringPalette_, sizeof colours)) {
-			host.setTexturePalette(ring_, colours);
+			uint32_t argb[256];
+			for (int i = 0; i < 256; i++) argb[i] = 0xFF000000u | colours[i];
+			host.setTexturePalette(ring_, argb);
 			std::memcpy(ringPalette_, colours, sizeof colours);
 			ringPaletteSet_ = true;
 		}
@@ -312,7 +368,35 @@ void SpriteRender::draw(Host &host, const Frame &f, const Status &s, const uint3
 	}
 
 	// the objects, then the plane, its bullet, the tank, the missile, the shell
+	if (!objAtlasTried_) {
+		objAtlasTried_ = true;
+		objAtlas_ = host.makeIndexedTexture(kObjAtlasWidth, kObjAtlasHeight, false);
+	}
+	if (objAtlas_ >= 0) {
+		// the pictures placed (new colours given indices) and the palette set first, then drawn
+		std::vector<std::pair<int, int>> places(f.objects.size(), {-1, -1});
+		for (size_t n = 0; n < f.objects.size(); n++) {
+			const Frame::Object &o = f.objects[n];
+			int x, y;
+			if (objectPlace(host, o.shapes, o.colours, o.height + 1, x, y)) places[n] = {x, y};
+		}
+		uint32_t argb[256] = {};   // index 0: transparent
+		for (int i = 1; i < objCount_; i++) argb[i] = 0xFF000000u | palette[objColour_[i]];
+		if (!objPaletteSet_ || std::memcmp(argb, objPalette_, sizeof argb)) {
+			host.setTexturePalette(objAtlas_, argb);
+			std::memcpy(objPalette_, argb, sizeof argb);
+			objPaletteSet_ = true;
+		}
+		for (size_t n = 0; n < f.objects.size(); n++) {
+			const Frame::Object &o = f.objects[n];
+			if (places[n].first < 0) continue;
+			const int rows = o.height + 1;
+			host.layerTexture(objAtlas_, places[n].first, places[n].second, 16, rows, 2 * (o.x - 32) - viewLeft, o.top - 8,
+					16 * dotWidth(o.size), rows);
+		}
+	}
 	for (const Frame::Object &o : f.objects) {
+		if (objAtlas_ >= 0) break;
 		const int rows = o.height + 1;
 		const int t = picture(host, o.shapes, o.colours, rows, false, palette);
 		if (t < 0) continue;
