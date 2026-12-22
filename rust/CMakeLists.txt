@@ -7,9 +7,8 @@
 #   cmake -S rust -B rust/build/xcode -G Xcode                   # rust/build/xcode/river_raid_rust.xcodeproj
 #   cmake -S rust -B rust/build -DRR_ARGS="path/to/rom -stats"   # the programs' arguments
 #
-# The .rs files are in the project to be seen and given breakpoints (a new one appears at the next
-# build, CONFIGURE_DEPENDS); the debuggers read cargo's own debug info (PDB on Windows' MSVC
-# toolchain, DWARF elsewhere).
+# Each crate is a project of its own with its files, to be seen and given breakpoints; the
+# debuggers read cargo's own debug info (PDB on Windows' MSVC toolchain, DWARF elsewhere).
 cmake_minimum_required(VERSION 3.21)
 project(river_raid_rust NONE)
 
@@ -17,16 +16,27 @@ find_program(CARGO cargo HINTS "$ENV{HOME}/.cargo/bin" "$ENV{USERPROFILE}/.cargo
 set(RR_ARGS "" CACHE STRING "The programs' arguments when started from the IDE (the ROM, options)")
 set(RR_WORKING_DIR "${CMAKE_CURRENT_SOURCE_DIR}" CACHE PATH "The folder they are started in")
 
-file(GLOB_RECURSE RR_SOURCES CONFIGURE_DEPENDS
-	"${CMAKE_CURRENT_SOURCE_DIR}/*/src/*.rs"
-	"${CMAKE_CURRENT_SOURCE_DIR}/*/build.rs"
-	"${CMAKE_CURRENT_SOURCE_DIR}/*/Cargo.toml")
-list(APPEND RR_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml")
-foreach(f IN LISTS RR_SOURCES)   # (the IDE's folders as the crates')
-	file(RELATIVE_PATH rel "${CMAKE_CURRENT_SOURCE_DIR}" "${f}")
-	get_filename_component(dir "${rel}" DIRECTORY)
-	string(REPLACE "/" "\\" group "${dir}")
-	source_group("${group}" FILES "${f}")
+# Each crate a project of its own in the IDE, with its files (src/, build.rs, Cargo.toml), building
+# nothing: to be seen and given breakpoints (a new file appears at the next build,
+# CONFIGURE_DEPENDS); in the solution's folder "crates"
+set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+file(GLOB RR_CRATES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*/Cargo.toml")
+foreach(manifest IN LISTS RR_CRATES)
+	get_filename_component(dir "${manifest}" DIRECTORY)
+	get_filename_component(crate "${dir}" NAME)
+	file(GLOB_RECURSE files CONFIGURE_DEPENDS "${dir}/src/*.rs")
+	list(APPEND files "${manifest}")
+	if(EXISTS "${dir}/build.rs")
+		list(APPEND files "${dir}/build.rs")
+	endif()
+	foreach(f IN LISTS files)   # (the IDE's folders as the crate's)
+		file(RELATIVE_PATH rel "${dir}" "${f}")
+		get_filename_component(sub "${rel}" DIRECTORY)
+		string(REPLACE "/" "\\" group "${sub}")
+		source_group("${group}" FILES "${f}")
+	endforeach()
+	add_custom_target("${crate}" SOURCES ${files})
+	set_target_properties("${crate}" PROPERTIES FOLDER crates)
 endforeach()
 
 # Debug: cargo's dev profile; the others: release (with debug info: Cargo.toml's profile.release)
@@ -38,7 +48,7 @@ add_custom_target(cargo ALL
 	COMMAND_EXPAND_LISTS
 	USES_TERMINAL
 	VERBATIM
-	SOURCES ${RR_SOURCES})
+	SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml")
 
 # The programs: targets that build nothing (cargo has), started by the IDE
 separate_arguments(RR_ARGS_LIST NATIVE_COMMAND "${RR_ARGS}")
