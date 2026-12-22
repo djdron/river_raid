@@ -28,6 +28,13 @@ target/release/river_raid ../rom/River_Raid.rom
 macos/bundle.sh                                                  # macOS: target/release/river_raid.app
 ```
 
+В IDE: `rust/CMakeLists.txt` делает решение Visual Studio или проект Xcode, сборка в котором вызывает cargo (Debug — `cargo build`, остальные — `cargo build --release`, в тот же `target/`), а программы `river_raid` и `river_view` запускаются под отладчиком IDE (F5, Cmd+R), каждая со своим главным файлом; каждый крейт — отдельный проект со своими файлами, чтобы их видеть и ставить точки останова.
+```
+cmake -S rust -B rust/build/vs -G "Visual Studio 17 2022" -DRR_ARGS="путь/к/River_Raid.rom -stats"
+cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="путь/к/River_Raid.rom"
+```
+`RR_ARGS` — аргументы программ, `RR_WORKING_DIR` — папка, в которой они запускаются. Есть ли что собирать, знает только cargo, поэтому Visual Studio при каждом запуске считает его проекты устаревшими и спрашивает; Tools → Options → Projects and Solutions → Build and Run → «Always build» убирает вопрос (сборка без изменений занимает мгновение; настройка общая для всех решений Visual Studio).
+
 ## Сверка с портом на C++
 ```
 rust/check.sh [-quick] <rom> [папка сборки C++]

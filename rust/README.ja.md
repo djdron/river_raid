@@ -28,6 +28,13 @@ target/release/river_raid ../rom/River_Raid.rom
 macos/bundle.sh                                                  # macOS：target/release/river_raid.app
 ```
 
+IDE で：`rust/CMakeLists.txt` は Visual Studio のソリューションまたは Xcode のプロジェクトを作ります。ビルドは cargo を呼び（Debug は `cargo build`、その他は `cargo build --release`、同じ `target/` へ）、プログラム `river_raid` と `river_view` は IDE のデバッガーで起動します（F5、Cmd+R）。それぞれにメインファイルが表示され、各 crate はファイル付きの独立したプロジェクトなので、ファイルを見たりブレークポイントを置いたりできます。
+```
+cmake -S rust -B rust/build/vs -G "Visual Studio 17 2022" -DRR_ARGS="パス/River_Raid.rom -stats"
+cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="パス/River_Raid.rom"
+```
+`RR_ARGS` はプログラムの引数、`RR_WORKING_DIR` は起動するフォルダーです。ビルドするものがあるかは cargo しか知らないため、Visual Studio は起動のたびにそのプロジェクトを古いとみなして尋ねます。Tools → Options → Projects and Solutions → Build and Run →「Always build」でこの質問は出なくなります（変更のないビルドは一瞬です。この設定は Visual Studio 全体、すべてのソリューションに効きます）。
+
 ## C++ 版との照合
 ```
 rust/check.sh [-quick] <rom> [C++ のビルドディレクトリ]

@@ -28,6 +28,13 @@ target/release/river_raid ../rom/River_Raid.rom
 macos/bundle.sh                                                  # macOS：target/release/river_raid.app
 ```
 
+在 IDE 中：`rust/CMakeLists.txt` 生成 Visual Studio 解决方案或 Xcode 项目，其构建调用 cargo（Debug 为 `cargo build`，其余为 `cargo build --release`，输出到同一个 `target/`），其中的程序 `river_raid` 和 `river_view` 在 IDE 的调试器中启动（F5、Cmd+R），各自带着主文件；每个 crate 都是带有自身文件的独立项目，便于查看和设置断点。
+```
+cmake -S rust -B rust/build/vs -G "Visual Studio 17 2022" -DRR_ARGS="路径/River_Raid.rom -stats"
+cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="路径/River_Raid.rom"
+```
+`RR_ARGS` 是程序的参数，`RR_WORKING_DIR` 是程序启动时所在的文件夹。是否有东西要构建只有 cargo 知道，所以 Visual Studio 每次启动都认为这些项目已过期并询问；Tools → Options → Projects and Solutions → Build and Run → “Always build” 可去掉该询问（没有改动的构建只需片刻；该设置属于 Visual Studio，对所有解决方案生效）。
+
 ## 与 C++ 版对照
 ```
 rust/check.sh [-quick] <rom> [C++ 构建目录]

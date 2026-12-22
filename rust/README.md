@@ -28,6 +28,13 @@ target/release/river_raid ../rom/River_Raid.rom
 macos/bundle.sh                                                  # macOS: target/release/river_raid.app
 ```
 
+In an IDE: `rust/CMakeLists.txt` makes a Visual Studio solution or an Xcode project whose build runs cargo (Debug: `cargo build`, the others: `cargo build --release`, into `target/` as above) and whose programs `river_raid` and `river_view` start under the IDE's debugger (F5, Cmd+R), each showing its main file; each crate is a project of its own with its files, to be seen and given breakpoints.
+```
+cmake -S rust -B rust/build/vs -G "Visual Studio 17 2022" -DRR_ARGS="path/to/River_Raid.rom -stats"
+cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="path/to/River_Raid.rom"
+```
+`RR_ARGS` gives the programs' arguments, `RR_WORKING_DIR` the folder they start in. Only cargo knows whether there is anything to build, so Visual Studio takes its projects for out of date at every start and asks; Tools → Options → Projects and Solutions → Build and Run → "Always build" stops the question (a build with nothing new takes a moment; the setting is Visual Studio's, for every solution).
+
 ## Check against the C++ port
 ```
 rust/check.sh [-quick] <rom> [C++ build dir]

@@ -28,6 +28,13 @@ target/release/river_raid ../rom/River_Raid.rom
 macos/bundle.sh                                                  # macOS: target/release/river_raid.app
 ```
 
+In einer IDE: `rust/CMakeLists.txt` erzeugt eine Visual-Studio-Projektmappe oder ein Xcode-Projekt, dessen Build cargo aufruft (Debug: `cargo build`, die übrigen: `cargo build --release`, in dasselbe `target/`) und dessen Programme `river_raid` und `river_view` im Debugger der IDE starten (F5, Cmd+R), jedes mit seiner Hauptdatei; jedes Crate ist ein eigenes Projekt mit seinen Dateien, um sie zu sehen und Haltepunkte zu setzen.
+```
+cmake -S rust -B rust/build/vs -G "Visual Studio 17 2022" -DRR_ARGS="pfad/zu/River_Raid.rom -stats"
+cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="pfad/zu/River_Raid.rom"
+```
+`RR_ARGS` gibt die Argumente der Programme an, `RR_WORKING_DIR` den Ordner, in dem sie starten. Ob es etwas zu bauen gibt, weiß nur cargo, daher hält Visual Studio seine Projekte bei jedem Start für veraltet und fragt; Tools → Options → Projects and Solutions → Build and Run → „Always build“ beendet die Frage (ein Build ohne Neues dauert einen Moment; die Einstellung gilt in Visual Studio für alle Projektmappen).
+
 ## Abgleich mit der C++-Portierung
 ```
 rust/check.sh [-quick] <rom> [C++-Build-Verzeichnis]
