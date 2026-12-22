@@ -633,7 +633,7 @@ fn main() {
 		eprintln!(
 			"SDL {}, renderer {}, vsync {}, window {ww}x{wh} ({pw}x{ph} pixels)",
 			sdl3::version::version(),
-			canvas.renderer_name,
+			with_adapter(&canvas.renderer_name, &adapter_of(&canvas)),
 			if vsync { "on" } else { "off" }
 		);
 		if fullscreen_rate(pal) > 0.0 {

@@ -2,6 +2,7 @@
 #include "host.h"
 
 #include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>   // (SDL_Vulkan_GetVkGetInstanceProcAddr: adapterOf)
 
 #ifdef _WIN32   // AttachConsole (Host::attachConsole)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -11,6 +12,14 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#if !defined(SDL_PLATFORM_WINRT)   // (the adapter's name: adapterOf)
+#include <d3d11.h>
+#include <d3d12.h>
+#include <dxgi1_4.h>
+#endif
+#endif
+#ifdef __APPLE__
+#include <dlfcn.h>
 #endif
 #include <algorithm>
 #include <cmath>
@@ -307,15 +316,103 @@ std::string Host::openTimes() const { return impl_->openTimes; }
 
 const std::string &Host::error() const { return impl_->error; }
 
+// The adapter the renderer runs on, for -stats: its name, as the API gives it; for gpu the API
+// SDL's GPU device took first ("direct3d12, NVIDIA ..."). Empty if not known (software).
+static std::string adapterOf(SDL_Renderer *renderer) {
+	const SDL_PropertiesID props = SDL_GetRendererProperties(renderer);
+	const std::string name = SDL_GetRendererName(renderer);
+	if (name == "gpu") {
+		auto *device = static_cast<SDL_GPUDevice *>(SDL_GetPointerProperty(props, SDL_PROP_RENDERER_GPU_DEVICE_POINTER, nullptr));
+		if (!device) return std::string();
+		const char *adapter = SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device), SDL_PROP_GPU_DEVICE_NAME_STRING, nullptr);
+		return std::string(SDL_GetGPUDeviceDriver(device)) + (adapter ? std::string(", ") + adapter : std::string());
+	}
+	if (name == "vulkan") {
+		void *instance = SDL_GetPointerProperty(props, SDL_PROP_RENDERER_VULKAN_INSTANCE_POINTER, nullptr);
+		void *physical = SDL_GetPointerProperty(props, SDL_PROP_RENDERER_VULKAN_PHYSICAL_DEVICE_POINTER, nullptr);
+		using GetProc = void *(*)(void *, const char *);
+		using GetProps = void (*)(void *, void *);
+		const auto getProc = reinterpret_cast<GetProc>(SDL_Vulkan_GetVkGetInstanceProcAddr());
+		if (!instance || !physical || !getProc) return std::string();
+		const auto getProps = reinterpret_cast<GetProps>(getProc(instance, "vkGetPhysicalDeviceProperties"));
+		if (!getProps) return std::string();
+		// VkPhysicalDeviceProperties (824 bytes): five uint32_t, then deviceName[256]
+		alignas(8) unsigned char p[1024] = {};
+		getProps(physical, p);
+		return std::string(reinterpret_cast<const char *>(p + 20));
+	}
+	if (name == "opengl" || name == "opengles2") {   // (the renderer's context is current)
+		using GetString = const unsigned char *(*)(unsigned);
+		const auto getString = reinterpret_cast<GetString>(SDL_GL_GetProcAddress("glGetString"));
+		const unsigned char *s = getString ? getString(0x1F01) : nullptr;   // GL_RENDERER
+		return s ? std::string(reinterpret_cast<const char *>(s)) : std::string();
+	}
+#if defined(_WIN32) && !defined(SDL_PLATFORM_WINRT)
+	// the adapter's description, UTF-16 to UTF-8
+	const auto describe = [](IDXGIAdapter *adapter) {
+		DXGI_ADAPTER_DESC desc;
+		std::string result;
+		if (SUCCEEDED(adapter->GetDesc(&desc))) {
+			char utf8[256];
+			WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, utf8, sizeof utf8, nullptr, nullptr);
+			result = utf8;
+		}
+		adapter->Release();
+		return result;
+	};
+	if (name == "direct3d11") {
+		auto *device = static_cast<ID3D11Device *>(SDL_GetPointerProperty(props, SDL_PROP_RENDERER_D3D11_DEVICE_POINTER, nullptr));
+		IDXGIDevice *dxgi = nullptr;
+		IDXGIAdapter *adapter = nullptr;
+		if (!device || FAILED(device->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void **>(&dxgi)))) return std::string();
+		const HRESULT hr = dxgi->GetAdapter(&adapter);
+		dxgi->Release();
+		return SUCCEEDED(hr) ? describe(adapter) : std::string();
+	}
+	if (name == "direct3d12") {   // (by the device's adapter LUID; dxgi.dll loaded here, not linked)
+		auto *device = static_cast<ID3D12Device *>(SDL_GetPointerProperty(props, SDL_PROP_RENDERER_D3D12_DEVICE_POINTER, nullptr));
+		SDL_SharedObject *dll = SDL_LoadObject("dxgi.dll");
+		using Create = HRESULT(WINAPI *)(REFIID, void **);
+		const auto create = dll ? reinterpret_cast<Create>(SDL_LoadFunction(dll, "CreateDXGIFactory1")) : nullptr;
+		std::string result;
+		IDXGIFactory4 *factory = nullptr;
+		IDXGIAdapter *adapter = nullptr;
+		if (device && create && SUCCEEDED(create(__uuidof(IDXGIFactory4), reinterpret_cast<void **>(&factory)))) {
+			if (SUCCEEDED(factory->EnumAdapterByLuid(device->GetAdapterLuid(), __uuidof(IDXGIAdapter), reinterpret_cast<void **>(&adapter))))
+				result = describe(adapter);
+			factory->Release();
+		}
+		return result;   // (dxgi.dll stays loaded: SDL's renderer uses it)
+	}
+#endif
+#ifdef __APPLE__
+	if (name == "metal") {   // [layer.device.name UTF8String], by the Objective-C runtime's C functions
+		void *layer = SDL_GetRenderMetalLayer(renderer);
+		void *send = dlsym(RTLD_DEFAULT, "objc_msgSend"), *sel = dlsym(RTLD_DEFAULT, "sel_registerName");
+		if (!layer || !send || !sel) return std::string();
+		using Selector = void *(*)(const char *);
+		using Send = void *(*)(void *, void *);
+		const auto msg = [&](void *object, const char *selector) {
+			return object ? reinterpret_cast<Send>(send)(object, reinterpret_cast<Selector>(sel)(selector)) : nullptr;
+		};
+		const char *s = static_cast<const char *>(msg(msg(msg(layer, "device"), "name"), "UTF8String"));
+		return s ? std::string(s) : std::string();
+	}
+#endif
+	return std::string();
+}
+
 std::string Host::info() const {
 	const Impl &h = *impl_;
 	int w = 0, hh = 0, pw = 0, ph = 0;
 	SDL_GetWindowSize(h.window, &w, &hh);
 	SDL_GetWindowSizeInPixels(h.window, &pw, &ph);
-	char buf[160];
-	std::snprintf(buf, sizeof buf, "SDL %d.%d.%d, renderer %s, vsync %s, window %dx%d (%dx%d pixels)",
+	const std::string adapter = adapterOf(h.renderer);
+	char buf[320];
+	std::snprintf(buf, sizeof buf, "SDL %d.%d.%d, renderer %s%s%s%s, vsync %s, window %dx%d (%dx%d pixels)",
 		SDL_VERSIONNUM_MAJOR(SDL_GetVersion()), SDL_VERSIONNUM_MINOR(SDL_GetVersion()), SDL_VERSIONNUM_MICRO(SDL_GetVersion()),
-		SDL_GetRendererName(h.renderer), h.vsync ? "on" : "off", w, hh, pw, ph);
+		SDL_GetRendererName(h.renderer), adapter.empty() ? "" : " (", adapter.c_str(), adapter.empty() ? "" : ")", h.vsync ? "on" : "off",
+		w, hh, pw, ph);
 	return buf;
 }
 

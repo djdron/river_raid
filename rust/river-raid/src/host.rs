@@ -107,6 +107,203 @@ pub fn prefer_renderer(name: &str) {
 	}
 }
 
+/// The renderer's name with its adapter's, for -stats: "vulkan (NVIDIA ...)".
+pub fn with_adapter(renderer: &str, adapter: &str) -> String {
+	if adapter.is_empty() {
+		renderer.to_string()
+	} else {
+		format!("{renderer} ({adapter})")
+	}
+}
+
+/// The adapter the renderer runs on, for -stats: its name, as the API gives it; for gpu the API
+/// SDL's GPU device took first ("direct3d12, NVIDIA ..."). Empty if not known (software).
+pub fn adapter_of(canvas: &sdl3::render::WindowCanvas) -> String {
+	let renderer = canvas.raw();
+	use sdl3::sys::properties::{SDL_GetPointerProperty, SDL_GetStringProperty, SDL_PropertiesID};
+	use sdl3::sys::render::*;
+	use std::ffi::{c_char, c_void, CStr};
+	// (SDL 3.4: not in sdl3-sys yet)
+	extern "C" {
+		fn SDL_GetGPUDeviceProperties(device: *mut c_void) -> SDL_PropertiesID;
+		fn SDL_GetGPUDeviceDriver(device: *mut c_void) -> *const c_char;
+	}
+	let text = |s: *const c_char| if s.is_null() { String::new() } else { unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned() };
+	unsafe {
+		let props = SDL_GetRendererProperties(renderer);
+		let pointer = |name: *const c_char| SDL_GetPointerProperty(props, name, std::ptr::null_mut());
+		match text(SDL_GetRendererName(renderer)).as_str() {
+			"gpu" => {
+				let device = pointer(SDL_PROP_RENDERER_GPU_DEVICE_POINTER);
+				if device.is_null() {
+					return String::new();
+				}
+				let adapter =
+					text(SDL_GetStringProperty(SDL_GetGPUDeviceProperties(device), c"SDL.gpu.device.name".as_ptr(), std::ptr::null()));
+				let driver = text(SDL_GetGPUDeviceDriver(device));
+				if adapter.is_empty() {
+					driver
+				} else {
+					format!("{driver}, {adapter}")
+				}
+			}
+			"vulkan" => {
+				let instance = pointer(SDL_PROP_RENDERER_VULKAN_INSTANCE_POINTER);
+				let physical = pointer(SDL_PROP_RENDERER_VULKAN_PHYSICAL_DEVICE_POINTER);
+				let Some(get_proc) = sdl3::sys::vulkan::SDL_Vulkan_GetVkGetInstanceProcAddr() else {
+					return String::new();
+				};
+				if instance.is_null() || physical.is_null() {
+					return String::new();
+				}
+				type GetProc = unsafe extern "system" fn(*mut c_void, *const c_char) -> *mut c_void;
+				type GetProps = unsafe extern "system" fn(*mut c_void, *mut u8);
+				let get_proc: GetProc = std::mem::transmute(get_proc);
+				let get_props = get_proc(instance, c"vkGetPhysicalDeviceProperties".as_ptr());
+				if get_props.is_null() {
+					return String::new();
+				}
+				let get_props: GetProps = std::mem::transmute(get_props);
+				// VkPhysicalDeviceProperties (824 bytes): five u32, then deviceName[256]
+				let mut p = vec![0u64; 128];
+				get_props(physical, p.as_mut_ptr() as *mut u8);
+				text((p.as_ptr() as *const c_char).add(20))
+			}
+			"opengl" | "opengles2" => {
+				// (the renderer's context is current)
+				let Some(get_string) = sdl3::sys::video::SDL_GL_GetProcAddress(c"glGetString".as_ptr()) else {
+					return String::new();
+				};
+				type GetString = unsafe extern "system" fn(u32) -> *const c_char;
+				let get_string: GetString = std::mem::transmute(get_string);
+				// GL_RENDERER
+				text(get_string(0x1F01))
+			}
+			#[cfg(windows)]
+			"direct3d11" => dxgi::d3d11(pointer(SDL_PROP_RENDERER_D3D11_DEVICE_POINTER)),
+			#[cfg(windows)]
+			"direct3d12" => dxgi::d3d12(pointer(SDL_PROP_RENDERER_D3D12_DEVICE_POINTER)),
+			#[cfg(target_os = "macos")]
+			"metal" => {
+				// [layer.device.name UTF8String], by the Objective-C runtime's C functions
+				use sdl3::sys::loadso::{SDL_LoadFunction, SDL_LoadObject};
+				let layer = SDL_GetRenderMetalLayer(renderer);
+				let objc = SDL_LoadObject(c"/usr/lib/libobjc.A.dylib".as_ptr());
+				if layer.is_null() || objc.is_null() {
+					return String::new();
+				}
+				let (Some(send), Some(sel)) =
+					(SDL_LoadFunction(objc, c"objc_msgSend".as_ptr()), SDL_LoadFunction(objc, c"sel_registerName".as_ptr()))
+				else {
+					return String::new();
+				};
+				type Send = unsafe extern "C" fn(*mut c_void, *mut c_void) -> *mut c_void;
+				type Selector = unsafe extern "C" fn(*const c_char) -> *mut c_void;
+				let send: Send = std::mem::transmute(send);
+				let sel: Selector = std::mem::transmute(sel);
+				let msg = |o: *mut c_void, s: &CStr| if o.is_null() { o } else { send(o, sel(s.as_ptr())) };
+				text(msg(msg(msg(layer, c"device"), c"name"), c"UTF8String") as *const c_char)
+			}
+			_ => String::new(),
+		}
+	}
+}
+
+/// DXGI's few calls the adapter's name needs, by their vtables (no Windows crate here).
+#[cfg(windows)]
+mod dxgi {
+	use std::ffi::c_void;
+
+	#[repr(C)]
+	struct Guid(u32, u16, u16, [u8; 8]);
+	const IID_IDXGI_DEVICE: Guid = Guid(0x54ec77fa, 0x1377, 0x44e6, [0x8c, 0x32, 0x88, 0xfd, 0x5f, 0x44, 0xc8, 0x4c]);
+	const IID_IDXGI_ADAPTER: Guid = Guid(0x2411e7e1, 0x12ac, 0x4ccf, [0xbd, 0x14, 0x97, 0x98, 0xe8, 0x53, 0x4d, 0xc0]);
+	const IID_IDXGI_FACTORY4: Guid = Guid(0x1bc6ea02, 0xef36, 0x464f, [0xbf, 0x0c, 0x21, 0xca, 0x39, 0xe5, 0x16, 0x8a]);
+	#[repr(C)]
+	#[derive(Clone, Copy)]
+	struct Luid(u32, i32);
+
+	/// A COM object's method `index` (its vtable's entry).
+	unsafe fn method(object: *mut c_void, index: usize) -> *const c_void {
+		*(*(object as *const *const *const c_void)).add(index)
+	}
+	unsafe fn release(object: *mut c_void) {
+		let f: unsafe extern "system" fn(*mut c_void) -> u32 = std::mem::transmute(method(object, 2));
+		f(object);
+	}
+	unsafe fn query(object: *mut c_void, iid: &Guid) -> *mut c_void {
+		let f: unsafe extern "system" fn(*mut c_void, *const Guid, *mut *mut c_void) -> i32 = std::mem::transmute(method(object, 0));
+		let mut out = std::ptr::null_mut();
+		if f(object, iid, &mut out) < 0 {
+			std::ptr::null_mut()
+		} else {
+			out
+		}
+	}
+	/// IDXGIAdapter::GetDesc (8): its Description (WCHAR[128] first), released.
+	unsafe fn describe(adapter: *mut c_void) -> String {
+		let f: unsafe extern "system" fn(*mut c_void, *mut u16) -> i32 = std::mem::transmute(method(adapter, 8));
+		// DXGI_ADAPTER_DESC: 304 bytes
+		let mut desc = [0u16; 160];
+		let ok = f(adapter, desc.as_mut_ptr()) >= 0;
+		release(adapter);
+		if !ok {
+			return String::new();
+		}
+		let n = desc[..128].iter().position(|&c| c == 0).unwrap_or(128);
+		String::from_utf16_lossy(&desc[..n])
+	}
+	/// The D3D11 device's adapter: IDXGIDevice::GetAdapter (7).
+	pub unsafe fn d3d11(device: *mut c_void) -> String {
+		if device.is_null() {
+			return String::new();
+		}
+		let dxgi = query(device, &IID_IDXGI_DEVICE);
+		if dxgi.is_null() {
+			return String::new();
+		}
+		let f: unsafe extern "system" fn(*mut c_void, *mut *mut c_void) -> i32 = std::mem::transmute(method(dxgi, 7));
+		let mut adapter = std::ptr::null_mut();
+		let ok = f(dxgi, &mut adapter) >= 0;
+		release(dxgi);
+		if ok {
+			describe(adapter)
+		} else {
+			String::new()
+		}
+	}
+	/// The D3D12 device's adapter, by its LUID (ID3D12Device::GetAdapterLuid, 43, its result
+	/// returned by a pointer) from IDXGIFactory4::EnumAdapterByLuid (26); dxgi.dll loaded here.
+	pub unsafe fn d3d12(device: *mut c_void) -> String {
+		use sdl3::sys::loadso::{SDL_LoadFunction, SDL_LoadObject};
+		if device.is_null() {
+			return String::new();
+		}
+		let dll = SDL_LoadObject(c"dxgi.dll".as_ptr());
+		let Some(create) = (if dll.is_null() { None } else { SDL_LoadFunction(dll, c"CreateDXGIFactory1".as_ptr()) }) else {
+			return String::new();
+		};
+		let create: unsafe extern "system" fn(*const Guid, *mut *mut c_void) -> i32 = std::mem::transmute(create);
+		let mut factory = std::ptr::null_mut();
+		if create(&IID_IDXGI_FACTORY4, &mut factory) < 0 {
+			return String::new();
+		}
+		let get_luid: unsafe extern "system" fn(*mut c_void, *mut Luid) -> *mut Luid = std::mem::transmute(method(device, 43));
+		let mut luid = Luid(0, 0);
+		get_luid(device, &mut luid);
+		let by_luid: unsafe extern "system" fn(*mut c_void, Luid, *const Guid, *mut *mut c_void) -> i32 =
+			std::mem::transmute(method(factory, 26));
+		let mut adapter = std::ptr::null_mut();
+		let ok = by_luid(factory, luid, &IID_IDXGI_ADAPTER, &mut adapter) >= 0;
+		release(factory);
+		if ok {
+			describe(adapter)
+		} else {
+			String::new()
+		}
+	}
+}
+
 pub fn fail(title: &str, msg: &str) -> ! {
 	eprintln!("{title}: {msg}");
 	let _ = sdl3::messagebox::show_simple_message_box(sdl3::messagebox::MessageBoxFlag::ERROR, title, msg, None);
