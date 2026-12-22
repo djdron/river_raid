@@ -1,0 +1,7 @@
+# Windows (MSVC): the C runtime linked in, so the programs need no vcruntime140.dll (only the
+# UCRT, part of Windows 10 and later); SDL3 built from its source takes the same (build.rs)
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

@@ -69,7 +69,19 @@ fn from_source() -> Result<(), Box<dyn Error>> {
 	if (v.next().unwrap_or(0), v.next().unwrap_or(0)) >= (3, 4) {
 		println!("cargo::rustc-cfg=sdl_palette");
 	}
-	let out = cmake::Config::new(sdl3_src::SOURCE_DIR)
+	let mut config = cmake::Config::new(sdl3_src::SOURCE_DIR);
+	// the C runtime as the Rust program's on MSVC: static with crt-static (rust/.cargo/config.toml),
+	// else the DLL; set by its own CMake variable (SDL's CMake picks it so, not by the /MT or /MD
+	// the cmake crate passes in the flags)
+	if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+		let features = env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
+		let static_crt = features.split(',').any(|f| f == "crt-static");
+		config
+			.define("CMAKE_POLICY_DEFAULT_CMP0091", "NEW")
+			.define("CMAKE_MSVC_RUNTIME_LIBRARY", if static_crt { "MultiThreaded" } else { "MultiThreadedDLL" })
+			.static_crt(static_crt);
+	}
+	let out = config
 		.define("SDL_REVISION", sdl3_src::REVISION)
 		.define("SDL_STATIC", "ON")
 		.define("SDL_SHARED", "OFF")
