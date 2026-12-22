@@ -52,11 +52,14 @@ add_custom_target(cargo ALL
 
 # The programs: targets that build nothing (cargo has), started by the IDE
 separate_arguments(RR_ARGS_LIST NATIVE_COMMAND "${RR_ARGS}")
+# (each with its main file in the IDE, the same file as in the crate river-raid)
+set(RR_MAIN_river_raid "${CMAKE_CURRENT_SOURCE_DIR}/river-raid/src/main.rs")
+set(RR_MAIN_river_view "${CMAKE_CURRENT_SOURCE_DIR}/river-raid/src/river_view.rs")
 foreach(program river_raid river_view)
 	set(exe "${CMAKE_CURRENT_SOURCE_DIR}/target/${RR_PROFILE}/${program}${CMAKE_EXECUTABLE_SUFFIX}")
 	# (Xcode's scheme runs Debug, its path without a generator expression)
 	set(exe_debug "${CMAKE_CURRENT_SOURCE_DIR}/target/debug/${program}")
-	add_custom_target(${program})
+	add_custom_target(${program} SOURCES "${RR_MAIN_${program}}")
 	add_dependencies(${program} cargo)
 	set_target_properties(${program} PROPERTIES
 		VS_DEBUGGER_COMMAND "${exe}"
