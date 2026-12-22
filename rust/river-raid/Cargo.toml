@@ -13,7 +13,7 @@ path = "src/host.rs"
 
 [[bin]]
 name = "river_raid"
-path = "src/main.rs"
+path = "src/river_raid.rs"
 
 # the river viewer (port/viewer/river_view.cpp)
 [[bin]]
