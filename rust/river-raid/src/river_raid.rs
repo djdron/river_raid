@@ -624,6 +624,11 @@ fn main() {
 	let mut pad_console = true;
 	let mouse = sdl.mouse();
 	let mut pointer = Pointer::default();
+	// kmsdrm (no desktop: the screen is the program's, and the window not flagged full screen)
+	// shows SDL's own pointer, which the game does not use
+	if video.current_video_driver() == "kmsdrm" {
+		pointer.hide(&mouse);
+	}
 	let mut events = sdl.event_pump().unwrap_or_else(|e| fail("River Raid", &e.to_string()));
 	let mut pixels = vec![0u32; VIEW_WIDTH * VIEW_HEIGHT];
 	if stats_on {

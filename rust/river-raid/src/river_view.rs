@@ -834,6 +834,11 @@ fn main() {
 	startup.opened();
 	let mouse = sdl.mouse();
 	let mut pointer = Pointer::default();
+	// kmsdrm (no desktop: the screen is the program's, and the window not flagged full screen)
+	// shows SDL's own pointer, which the game does not use
+	if video.current_video_driver() == "kmsdrm" {
+		pointer.hide(&mouse);
+	}
 
 	let mut palette = make_palette(pal_colours, model);
 	let mut attract = Attract::new(&rom, &os_font, pal, seed);
