@@ -17,6 +17,8 @@ cmake --build build
 
 在 Windows 上用 Visual Studio：`cmake --build build --config Release`，程序位于 `build\Release\`。已在 Windows（MSVC）、macOS（Xcode，Apple M2）和 Linux（gcc）上构建并试玩。
 
+没有桌面时（Linux 控制台，例如树莓派上）：SDL 自己在屏幕上绘制（它的 `kmsdrm` 驱动），并从 `/dev/input` 读取键盘；为此需要 `video`、`render` 和 `input` 组（`sudo usermod -aG video,render,input $USER`，然后重新登录），从源码构建的 SDL 还需要 `libudev-dev`。此时鼠标指针隐藏，按 Esc 退出程序。
+
 在 Windows 上，程序带有图标（`windows/river_raid.ico`），显示在资源管理器和窗口上。在 macOS 上，游戏构建为应用 `build/river_raid.app`，内含图标和 ROM（仓库中的 `rom/River_Raid.rom`，其他 ROM 用 `-DRR_MACOS_ROM=...`），因此可以从 Finder 启动；这样的应用只属于你，不要分享。从终端传选项：`open build/river_raid.app --args -pal` 或 `build/river_raid.app/Contents/MacOS/river_raid -pal`。查看器仍是普通程序。游戏窗口使用高像素密度：在 Retina 显示器（以及 Wayland）上，画面按屏幕自身的像素绘制，而不是由系统放大；在 Windows 上程序是 DPI 感知的（由 SDL 实现）。
 
 ## 游戏
@@ -69,7 +71,7 @@ river_raid [rom] [选项]
 | L | 缩放：sharp / nearest / linear |
 | G | 河流区域：在 GPU 上用纹理拼出 / 逐像素绘制（同 `-render`） |
 | F7 / F8 | 保存游戏状态 / 回到该状态（仅在内存中，退出即失效） |
-| Esc | 退出全屏 |
+| Esc | 退出全屏；无桌面（kmsdrm）时退出程序 |
 | 鼠标点击 | 隐藏鼠标指针，直到鼠标移动（进入全屏也一样） |
 
 键盘同时控制两个摇杆，所以一个人也能玩双人游戏。手柄：第一个是摇杆 1（在没有第二个时也是摇杆 2），第二个是摇杆 2；十字键或左摇杆，A/B/Y 或右扳机开火，X = 暂停，Start = START，Back = SELECT，RB / LB = F7 / F8（保存状态 / 回到该状态），LT = L（缩放），Back 与 Start 同时按 = P（另一种机器）。 左摇杆按倾斜角度判断，所以向后拉时稍微偏向一侧也只会减速；转向需要推得更远（55%），加速或减速只需 30%。
@@ -100,7 +102,7 @@ river_view [rom] [选项]
 | L | 缩放：sharp / nearest / linear |
 | G | 河流区域：在 GPU 上用纹理拼出 / 逐像素绘制（同 `-render`） |
 | M | 声音开 / 关：坦克炮弹、直升机导弹和飞机引擎，与游戏中相同（原版没有：原版演示模式是无声的）；向前时任何速度都有声音，引擎随速度变化，就像飞机加速或减速；倒退时声音倒放，像倒带一样 |
-| Esc | 退出全屏 |
+| Esc | 退出全屏；无桌面（kmsdrm）时退出程序 |
 | 鼠标点击 | 隐藏鼠标指针，直到鼠标移动（进入全屏也一样） |
 
 与原版的屏幕相比（演示模式，第 1000–2300 帧，使用原版的 RANDOM 值）：河的区域和状态栏逐像素一致，滚动字幕也一致，只有最外侧的列除外（24 以左、359 以右），那里模拟器对边缘的精细滚动处理不同。

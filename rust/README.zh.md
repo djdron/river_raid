@@ -35,6 +35,8 @@ cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="路径/River_Raid.rom"
 ```
 `RR_ARGS` 是程序的参数，`RR_WORKING_DIR` 是程序启动时所在的文件夹。是否有东西要构建只有 cargo 知道，所以 Visual Studio 每次启动都认为这些项目已过期并询问；Tools → Options → Projects and Solutions → Build and Run → “Always build” 可去掉该询问（没有改动的构建只需片刻；该设置属于 Visual Studio，对所有解决方案生效）。
 
+没有桌面时（Linux 控制台，例如树莓派上）：SDL 自己在屏幕上绘制（它的 `kmsdrm` 驱动），并从 `/dev/input` 读取键盘；为此需要 `video`、`render` 和 `input` 组（`sudo usermod -aG video,render,input $USER`，然后重新登录），从源码构建的 SDL 还需要 `libudev-dev`。此时鼠标指针隐藏，按 Esc 退出程序。
+
 ## 与 C++ 版对照
 ```
 rust/check.sh [-quick] <rom> [C++ 构建目录]

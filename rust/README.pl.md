@@ -35,6 +35,8 @@ cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="ścieżka/do/River_Raid.ro
 ```
 `RR_ARGS` to argumenty programów, `RR_WORKING_DIR` folder, w którym startują. Czy jest co budować, wie tylko cargo, więc Visual Studio przy każdym uruchomieniu uznaje jego projekty za nieaktualne i pyta; Tools → Options → Projects and Solutions → Build and Run → „Always build” usuwa pytanie (budowanie bez zmian trwa chwilę; ustawienie dotyczy wszystkich rozwiązań Visual Studio).
 
+Bez pulpitu (konsola Linuksa, np. na Raspberry Pi): SDL sam rysuje na ekranie (sterownik `kmsdrm`) i czyta klawiaturę z `/dev/input`; potrzebne są do tego grupy `video`, `render` i `input` (`sudo usermod -aG video,render,input $USER`, potem zalogować się ponownie), a dla SDL budowanego ze źródeł — `libudev-dev`. Tam kursor jest ukryty, a Esc zamyka program.
+
 ## Porównanie z portem w C++
 ```
 rust/check.sh [-quick] <rom> [katalog budowania C++]

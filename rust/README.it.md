@@ -35,6 +35,8 @@ cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="percorso/di/River_Raid.rom
 ```
 `RR_ARGS` dà gli argomenti dei programmi, `RR_WORKING_DIR` la cartella in cui partono. Se c'è qualcosa da compilare lo sa solo cargo, quindi Visual Studio a ogni avvio considera i suoi progetti non aggiornati e chiede; Tools → Options → Projects and Solutions → Build and Run → «Always build» toglie la domanda (una compilazione senza novità dura un attimo; l'impostazione vale in Visual Studio per tutte le soluzioni).
 
+Senza desktop (una console Linux, per esempio quella di un Raspberry Pi): SDL disegna da sé sullo schermo (il suo driver `kmsdrm`) e legge la tastiera da `/dev/input`; servono i gruppi `video`, `render` e `input` (`sudo usermod -aG video,render,input $USER`, poi rientrare) e, per un SDL compilato dai sorgenti, `libudev-dev`. Lì il puntatore è nascosto ed Esc chiude il programma.
+
 ## Verifica contro il port in C++
 ```
 rust/check.sh [-quick] <rom> [cartella di build C++]

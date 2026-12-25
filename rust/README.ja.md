@@ -35,6 +35,8 @@ cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="パス/River_Raid.rom"
 ```
 `RR_ARGS` はプログラムの引数、`RR_WORKING_DIR` は起動するフォルダーです。ビルドするものがあるかは cargo しか知らないため、Visual Studio は起動のたびにそのプロジェクトを古いとみなして尋ねます。Tools → Options → Projects and Solutions → Build and Run →「Always build」でこの質問は出なくなります（変更のないビルドは一瞬です。この設定は Visual Studio 全体、すべてのソリューションに効きます）。
 
+デスクトップなし（Linux のコンソール、例えば Raspberry Pi）：SDL が自分で画面に描き（`kmsdrm` ドライバー）、キーボードを `/dev/input` から読みます。それには `video`、`render`、`input` グループが必要で（`sudo usermod -aG video,render,input $USER` のあと再ログイン）、ソースからビルドした SDL には `libudev-dev` も必要です。そこではマウスポインターは隠れ、Esc でプログラムを終了します。
+
 ## C++ 版との照合
 ```
 rust/check.sh [-quick] <rom> [C++ のビルドディレクトリ]

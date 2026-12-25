@@ -50,7 +50,7 @@ Keys:
   B / Shift+B            next / previous bridge; with Alt 10 bridges, with Ctrl 100
   Home                   to bridge 1, the start of the river
   F1 / F2 / F3           sound test: explosion / firing / score sound
-  F                      full screen; Esc leaves it
+  F                      full screen; Esc leaves it (without a desktop, kmsdrm: quits)
   C / V                  NTSC / PAL colours; Altirra / atari800 colour model
   O                      the game's picture only / the whole frame with its border
   L                      scaling: sharp / nearest / linear

@@ -54,7 +54,7 @@ Keys (the keyboard drives both joysticks):
   F3                     SELECT (game 1-8; even numbers: two players)
   F2                     OPTION
   Space                  a key of the Atari keyboard: pause
-  F, F11 or Alt+Enter    full screen; Esc leaves it
+  F, F11 or Alt+Enter    full screen; Esc leaves it (without a desktop, kmsdrm: quits)
   C / V                  NTSC / PAL colours; Altirra / atari800 colour model
   O                      the game's picture only / the whole frame with its border
   P                      the other machine, NTSC / PAL (switched on again)

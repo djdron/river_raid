@@ -35,6 +35,8 @@ cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="pfad/zu/River_Raid.rom"
 ```
 `RR_ARGS` gibt die Argumente der Programme an, `RR_WORKING_DIR` den Ordner, in dem sie starten. Ob es etwas zu bauen gibt, weiß nur cargo, daher hält Visual Studio seine Projekte bei jedem Start für veraltet und fragt; Tools → Options → Projects and Solutions → Build and Run → „Always build“ beendet die Frage (ein Build ohne Neues dauert einen Moment; die Einstellung gilt in Visual Studio für alle Projektmappen).
 
+Ohne Desktop (eine Linux-Konsole, etwa die eines Raspberry Pi): SDL zeichnet selbst auf den Bildschirm (sein Treiber `kmsdrm`) und liest die Tastatur aus `/dev/input`; dafür braucht es die Gruppen `video`, `render` und `input` (`sudo usermod -aG video,render,input $USER`, dann neu anmelden) und für ein aus dem Quelltext gebautes SDL `libudev-dev`. Dort ist der Mauszeiger ausgeblendet, und Esc beendet das Programm.
+
 ## Abgleich mit der C++-Portierung
 ```
 rust/check.sh [-quick] <rom> [C++-Build-Verzeichnis]

@@ -35,6 +35,8 @@ cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="шлях/до/River_Raid.r
 ```
 `RR_ARGS` — аргументи програм, `RR_WORKING_DIR` — тека, в якій вони запускаються. Чи є що збирати, знає лише cargo, тому Visual Studio при кожному запуску вважає його проєкти застарілими й питає; Tools → Options → Projects and Solutions → Build and Run → «Always build» прибирає питання (збірка без змін триває мить; налаштування спільне для всіх рішень Visual Studio).
 
+Без робочого столу (консоль Linux, наприклад на Raspberry Pi): SDL сам малює на екран (драйвер `kmsdrm`) і читає клавіатуру з `/dev/input`; для цього потрібні групи `video`, `render` і `input` (`sudo usermod -aG video,render,input $USER`, потім увійти знову), а для SDL, зібраного з вихідних кодів, — `libudev-dev`. Там курсор приховано, а Esc закриває програму.
+
 ## Звірка з портом на C++
 ```
 rust/check.sh [-quick] <rom> [тека збирання C++]

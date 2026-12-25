@@ -17,6 +17,8 @@ Con SDL2 en lugar de SDL3 (para plataformas que SDL3 no admite): `cmake -S . -B 
 
 En Windows con Visual Studio: `cmake --build build --config Release`, los programas quedan en `build\Release\`. Compilado y probado en Windows (MSVC), macOS (Xcode, Apple M2) y Linux (gcc).
 
+Sin escritorio (una consola de Linux, por ejemplo la de una Raspberry Pi): SDL dibuja él mismo en la pantalla (su driver `kmsdrm`) y lee el teclado de `/dev/input`, para lo que hacen falta los grupos `video`, `render` e `input` (`sudo usermod -aG video,render,input $USER` y volver a iniciar sesión) y, para un SDL compilado desde el código fuente, `libudev-dev`. Ahí el puntero está oculto y Esc cierra el programa.
+
 En Windows los programas llevan su icono (`windows/river_raid.ico`), en el Explorador y en la ventana. En macOS el juego se compila como app, `build/river_raid.app`, con su icono y la ROM dentro (`rom/River_Raid.rom` del repositorio, otra con `-DRR_MACOS_ROM=...`), así que arranca desde el Finder; esa app es solo suya, no la comparta. Opciones desde el terminal: `open build/river_raid.app --args -pal` o `build/river_raid.app/Contents/MacOS/river_raid -pal`. El visor sigue siendo un programa normal. La ventana del juego tiene alta densidad de píxeles: en una pantalla Retina (y en Wayland) la imagen se dibuja en los píxeles propios de la pantalla, sin que el sistema la amplíe; en Windows el programa es DPI-aware (SDL).
 
 ## El juego
@@ -69,7 +71,7 @@ Tras encender, el modo de demostración sobrevuela el río. START comienza una p
 | L | escalado: sharp / nearest / linear |
 | G | zona del río: en la GPU con texturas / píxel a píxel (como `-render`) |
 | F7 / F8 | guardar el estado de la partida / volver a él (en memoria, hasta salir) |
-| Esc | salir de pantalla completa |
+| Esc | salir de pantalla completa; sin escritorio (kmsdrm): salir del programa |
 | clic del ratón | oculta el puntero hasta que se mueva el ratón (también al pasar a pantalla completa) |
 
 El teclado maneja ambos joysticks, así que una sola persona también puede jugar una partida a dos. Mandos: el primero es el joystick 1 (y el 2 mientras no haya un segundo), el segundo es el joystick 2; cruceta o stick izquierdo, A/B/Y o el gatillo derecho para disparar, X = pausa, Start = START, Back = SELECT, RB / LB = F7 / F8 (guardar el estado / volver a él), LT = L (escalado), Back y Start a la vez = P (la otra máquina). El stick izquierdo va según su ángulo, así que tirar de él hacia atrás un poco de lado solo frena; para girar hay que inclinarlo más (55 %) que para acelerar o frenar (30 %).
@@ -100,7 +102,7 @@ Las letras y las cifras 1–9 vienen de la fuente del sistema operativo, que no 
 | L | escalado: sharp / nearest / linear |
 | G | zona del río: en la GPU con texturas / píxel a píxel (como `-render`) |
 | M | sonido sí / no: proyectiles de tanques, misiles de helicópteros y el motor de un avión, como en el juego (no en el original, cuyo modo de demostración es mudo); al avanzar a cualquier velocidad, el motor la sigue como un avión que acelera o frena; hacia atrás, el sonido va al revés, como una cinta |
-| Esc | salir de pantalla completa |
+| Esc | salir de pantalla completa; sin escritorio (kmsdrm): salir del programa |
 | clic del ratón | oculta el puntero hasta que se mueva el ratón (también al pasar a pantalla completa) |
 
 Comparado con las pantallas del original (modo de demostración, fotogramas 1000–2300, con los valores RANDOM del original): la zona del río y el panel coinciden píxel a píxel, la línea deslizante también salvo sus columnas exteriores (a la izquierda de 24, a la derecha de 359), donde el emulador trata de otra forma el desplazamiento fino en el borde.

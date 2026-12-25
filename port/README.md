@@ -17,6 +17,8 @@ With SDL2 instead of SDL3 (for platforms SDL3 does not support): `cmake -S . -B 
 
 On Windows with Visual Studio: `cmake --build build --config Release`, the programs end up in `build\Release\`. Built and played on Windows (MSVC), macOS (Xcode, Apple M2) and Linux (gcc).
 
+Without a desktop (a Linux console, e.g. a Raspberry Pi's): SDL draws on the screen itself (its `kmsdrm` driver) and reads the keyboard from `/dev/input`, which needs the groups `video`, `render` and `input` (`sudo usermod -aG video,render,input $USER`, then log in again) and, for SDL built from source, `libudev-dev`. There the pointer is hidden and Esc quits.
+
 On Windows the programs carry their icon (`windows/river_raid.ico`), in Explorer and on the window. On macOS the game is built as an app, `build/river_raid.app`, with its icon and the ROM inside (`rom/River_Raid.rom` of the repository, another one with `-DRR_MACOS_ROM=...`), so it starts from Finder; such an app is yours alone, do not share it. Options from the terminal: `open build/river_raid.app --args -pal` or `build/river_raid.app/Contents/MacOS/river_raid -pal`. The viewer stays a plain program. The game's window has high pixel density: on a Retina display (and on Wayland) the picture is drawn in the display's own pixels, not scaled up by the system; on Windows the program is DPI aware (SDL).
 
 ## The game
@@ -69,7 +71,7 @@ After power-on the attract mode flies over the river. START begins a game; SELEC
 | L | scaling: sharp / nearest / linear |
 | G | the river area: on the GPU from textures / pixel by pixel (as `-render`) |
 | F7 / F8 | save the game's state / go back to it (in memory, until quitting) |
-| Esc | leave full screen |
+| Esc | leave full screen; without a desktop (kmsdrm): quit |
 | mouse click | hides the mouse pointer until the mouse moves (so does going full screen) |
 
 The keyboard drives both joysticks, so one person can play a two-player game too. Gamepads: the first is joystick 1 (and 2 while there is no second), the second is joystick 2; D-pad or left stick, A/B/Y or the right trigger to fire, X = pause, Start = START, Back = SELECT, RB / LB = F7 / F8 (save the state / go back to it), LT = L (scaling), Back and Start together = P (the other machine). The left stick goes by its angle, so pulling back with it a little to one side only slows down; to turn, it has to go further out (55%) than to speed up or slow down (30%).
@@ -100,7 +102,7 @@ Letters and digits 1–9 come from the OS font, which is not in the cartridge. T
 | L | scaling: sharp / nearest / linear |
 | G | the river area: on the GPU from textures / pixel by pixel (as `-render`) |
 | M | sound on / off: tank shells, helicopter missiles and a plane's engine, as in a game (not in the original, whose attract mode is silent); when flying forward, at any speed, the engine following it as a plane speeding up or slowing down; backwards, played backwards like a tape |
-| Esc | leave full screen |
+| Esc | leave full screen; without a desktop (kmsdrm): quit |
 | mouse click | hides the mouse pointer until the mouse moves (so does going full screen) |
 
 Compared with the original's screens (attract mode, frames 1000–2300, with the original's RANDOM values): the river area and the status panel match pixel for pixel, the scrolling line too apart from its outer columns (left of 24, right of 359), where the emulator handles fine scrolling at the edge differently.

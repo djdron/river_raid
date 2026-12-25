@@ -17,6 +17,8 @@ Con SDL2 al posto di SDL3 (per piattaforme che SDL3 non supporta): `cmake -S . -
 
 Su Windows con Visual Studio: `cmake --build build --config Release`, i programmi finiscono in `build\Release\`. Compilato e provato su Windows (MSVC), macOS (Xcode, Apple M2) e Linux (gcc).
 
+Senza desktop (una console Linux, per esempio quella di un Raspberry Pi): SDL disegna da sé sullo schermo (il suo driver `kmsdrm`) e legge la tastiera da `/dev/input`; servono i gruppi `video`, `render` e `input` (`sudo usermod -aG video,render,input $USER`, poi rientrare) e, per un SDL compilato dai sorgenti, `libudev-dev`. Lì il puntatore è nascosto ed Esc chiude il programma.
+
 Su Windows i programmi hanno la loro icona (`windows/river_raid.ico`), in Esplora risorse e sulla finestra. Su macOS il gioco viene compilato come app, `build/river_raid.app`, con l'icona e la ROM dentro (`rom/River_Raid.rom` del repository, un'altra con `-DRR_MACOS_ROM=...`), quindi parte dal Finder; un'app così è solo vostra, non condividetela. Opzioni dal terminale: `open build/river_raid.app --args -pal` o `build/river_raid.app/Contents/MacOS/river_raid -pal`. Il visualizzatore resta un programma normale. La finestra del gioco ha alta densità di pixel: su un display Retina (e su Wayland) l'immagine è disegnata nei pixel propri dello schermo, non ingrandita dal sistema; su Windows il programma è DPI-aware (SDL).
 
 ## Il gioco
@@ -69,7 +71,7 @@ Dopo l'accensione la modalità dimostrativa sorvola il fiume. START inizia una p
 | L | scalatura: sharp / nearest / linear |
 | G | area del fiume: sulla GPU da texture / pixel per pixel (come `-render`) |
 | F7 / F8 | salvare lo stato del gioco / tornarci (in memoria, fino all'uscita) |
-| Esc | esce dallo schermo intero |
+| Esc | esce dallo schermo intero; senza desktop (kmsdrm): esce dal programma |
 | clic del mouse | nasconde il puntatore finché il mouse non si muove (lo stesso passando a schermo intero) |
 
 La tastiera comanda entrambi i joystick, così anche una persona sola può fare una partita a due. Gamepad: il primo è il joystick 1 (e il 2 finché non c'è un secondo), il secondo è il joystick 2; croce direzionale o levetta sinistra, A/B/Y o il grilletto destro per sparare, X = pausa, Start = START, Back = SELECT, RB / LB = F7 / F8 (salvare lo stato / tornarci), LT = L (scala), Back e Start insieme = P (l'altra macchina). La levetta sinistra va secondo il suo angolo, quindi tirarla indietro un po' di lato rallenta soltanto; per sterzare va spinta più a fondo (55%) che per accelerare o rallentare (30%).
@@ -100,7 +102,7 @@ Le lettere e le cifre 1–9 vengono dal font del sistema operativo, che non è n
 | L | scalatura: sharp / nearest / linear |
 | G | area del fiume: sulla GPU da texture / pixel per pixel (come `-render`) |
 | M | suono sì / no: proiettili dei carri armati, missili degli elicotteri e il motore di un aereo, come nel gioco (non nell'originale, dove la modalità dimostrativa è muta); andando avanti a qualsiasi velocità, il motore la segue come un aereo che accelera o rallenta; indietro il suono va al contrario, come un nastro |
-| Esc | esce dallo schermo intero |
+| Esc | esce dallo schermo intero; senza desktop (kmsdrm): esce dal programma |
 | clic del mouse | nasconde il puntatore finché il mouse non si muove (lo stesso passando a schermo intero) |
 
 Confronto con gli schermi dell'originale (modalità dimostrativa, fotogrammi 1000–2300, con i valori RANDOM dell'originale): l'area del fiume e il pannello coincidono pixel per pixel, la riga che scorre anche, tranne le colonne esterne (a sinistra di 24, a destra di 359), dove l'emulatore gestisce diversamente lo scorrimento fine sul bordo.

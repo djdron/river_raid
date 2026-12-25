@@ -17,6 +17,8 @@ Mit SDL2 statt SDL3 (für Plattformen, die SDL3 nicht unterstützt): `cmake -S .
 
 Unter Windows mit Visual Studio: `cmake --build build --config Release`, die Programme landen in `build\Release\`. Gebaut und gespielt unter Windows (MSVC), macOS (Xcode, Apple M2) und Linux (gcc).
 
+Ohne Desktop (eine Linux-Konsole, etwa die eines Raspberry Pi): SDL zeichnet selbst auf den Bildschirm (sein Treiber `kmsdrm`) und liest die Tastatur aus `/dev/input`; dafür braucht es die Gruppen `video`, `render` und `input` (`sudo usermod -aG video,render,input $USER`, dann neu anmelden) und für ein aus dem Quelltext gebautes SDL `libudev-dev`. Dort ist der Mauszeiger ausgeblendet, und Esc beendet das Programm.
+
 Unter Windows tragen die Programme ihr Symbol (`windows/river_raid.ico`), im Explorer und am Fenster. Unter macOS wird das Spiel als App gebaut, `build/river_raid.app`, mit Symbol und dem ROM darin (`rom/River_Raid.rom` des Repositorys, ein anderes mit `-DRR_MACOS_ROM=...`), es startet also aus dem Finder; eine solche App gehört nur Ihnen, nicht weitergeben. Optionen aus dem Terminal: `open build/river_raid.app --args -pal` oder `build/river_raid.app/Contents/MacOS/river_raid -pal`. Der Betrachter bleibt ein gewöhnliches Programm. Das Fenster des Spiels hat hohe Pixeldichte: auf einem Retina-Display (und unter Wayland) wird das Bild in den eigenen Pixeln des Bildschirms gezeichnet, nicht vom System hochskaliert; unter Windows ist das Programm DPI-aware (SDL).
 
 ## Das Spiel
@@ -69,7 +71,7 @@ Nach dem Einschalten fliegt der Demo-Modus über den Fluss. START beginnt ein Sp
 | L | Skalierung: sharp / nearest / linear |
 | G | Flussbereich: auf der GPU aus Texturen / Pixel für Pixel (wie `-render`) |
 | F7 / F8 | Spielstand speichern / zu ihm zurückkehren (im Speicher, bis zum Beenden) |
-| Esc | Vollbild verlassen |
+| Esc | Vollbild verlassen; ohne Desktop (kmsdrm): beenden |
 | Mausklick | blendet den Mauszeiger aus, bis die Maus bewegt wird (ebenso der Wechsel ins Vollbild) |
 
 Die Tastatur steuert beide Joysticks, sodass auch eine Person ein Spiel für zwei spielen kann. Gamepads: das erste ist Joystick 1 (und 2, solange es kein zweites gibt), das zweite ist Joystick 2; Steuerkreuz oder linker Stick, A/B/Y oder der rechte Trigger zum Feuern, X = Pause, Start = START, Back = SELECT, RB / LB = F7 / F8 (Stand speichern / zu ihm zurückkehren), LT = L (Skalierung), Back und Start zusammen = P (das andere Gerät). Der linke Stick geht nach seinem Winkel: Zieht man ihn etwas schräg zurück, bremst das Flugzeug nur; zum Lenken muss er weiter ausgelenkt werden (55 %) als zum Beschleunigen oder Bremsen (30 %).
@@ -100,7 +102,7 @@ Buchstaben und die Ziffern 1–9 stammen aus der Schrift des Betriebssystems, di
 | L | Skalierung: sharp / nearest / linear |
 | G | Flussbereich: auf der GPU aus Texturen / Pixel für Pixel (wie `-render`) |
 | M | Ton an / aus: Panzergranaten, Hubschrauberraketen und der Motor eines Flugzeugs, wie im Spiel (nicht im Original, dessen Demo-Modus stumm ist); beim Vorwärtsfliegen bei jeder Geschwindigkeit, der Motor folgt ihr wie bei einem Flugzeug, das beschleunigt oder bremst; rückwärts läuft der Ton rückwärts wie ein Band |
-| Esc | Vollbild verlassen |
+| Esc | Vollbild verlassen; ohne Desktop (kmsdrm): beenden |
 | Mausklick | blendet den Mauszeiger aus, bis die Maus bewegt wird (ebenso der Wechsel ins Vollbild) |
 
 Verglichen mit den Bildschirmen des Originals (Demo-Modus, Bilder 1000–2300, mit den RANDOM-Werten des Originals): Flussbereich und Anzeige stimmen Pixel für Pixel überein, die Laufschrift ebenfalls bis auf ihre äußeren Spalten (links von 24, rechts von 359), wo der Emulator das feine Scrollen am Rand anders behandelt.

@@ -17,6 +17,8 @@ Z SDL2 zamiast SDL3 (dla platform, których SDL3 nie obsługuje): `cmake -S . -B
 
 Na Windowsie z Visual Studio: `cmake --build build --config Release`, programy trafiają do `build\Release\`. Zbudowano i sprawdzono w grze na Windows (MSVC), macOS (Xcode, Apple M2) i Linuksie (gcc).
 
+Bez pulpitu (konsola Linuksa, np. na Raspberry Pi): SDL sam rysuje na ekranie (sterownik `kmsdrm`) i czyta klawiaturę z `/dev/input`; potrzebne są do tego grupy `video`, `render` i `input` (`sudo usermod -aG video,render,input $USER`, potem zalogować się ponownie), a dla SDL budowanego ze źródeł — `libudev-dev`. Tam kursor jest ukryty, a Esc zamyka program.
+
 Pod Windows programy mają ikonę (`windows/river_raid.ico`), w Eksploratorze i na oknie. Pod macOS gra budowana jest jako aplikacja, `build/river_raid.app`, z ikoną i ROM-em w środku (`rom/River_Raid.rom` z repozytorium, inny przez `-DRR_MACOS_ROM=...`), więc uruchamia się z Findera; taka aplikacja jest tylko twoja, nie przekazuj jej innym. Opcje z terminala: `open build/river_raid.app --args -pal` lub `build/river_raid.app/Contents/MacOS/river_raid -pal`. Przeglądarka zostaje zwykłym programem. Okno gry ma wysoką gęstość pikseli: na ekranie Retina (i w Wayland) obraz jest rysowany we własnych pikselach ekranu, a nie rozciągany przez system; pod Windows program jest DPI-aware (robi to SDL).
 
 ## Gra
@@ -69,7 +71,7 @@ Po włączeniu tryb demonstracyjny przelatuje nad rzeką. START rozpoczyna grę;
 | L | skalowanie: sharp / nearest / linear |
 | G | obszar rzeki: na GPU z tekstur / piksel po pikselu (jak `-render`) |
 | F7 / F8 | zapisać stan gry / wrócić do niego (w pamięci, do wyjścia) |
-| Esc | wyjście z pełnego ekranu |
+| Esc | wyjście z pełnego ekranu; bez pulpitu (kmsdrm): wyjście z programu |
 | kliknięcie myszą | ukrywa wskaźnik myszy, dopóki mysz się nie ruszy (przejście na pełny ekran też) |
 
 Klawiatura steruje oboma joystickami, więc także jedna osoba może grać w grę dla dwóch. Gamepady: pierwszy to joystick 1 (i 2, dopóki nie ma drugiego), drugi to joystick 2; krzyżak lub lewy drążek, A/B/Y lub prawy spust do strzału, X = pauza, Start = START, Back = SELECT, RB / LB = F7 / F8 (zapisać stan / wrócić do niego), LT = L (skalowanie), Back i Start razem = P (drugi komputer). Lewa gałka działa według kąta wychylenia, więc pociągnięcie jej do tyłu lekko w bok tylko hamuje; do skrętu trzeba ją wychylić mocniej (55%) niż do przyspieszania czy hamowania (30%).
@@ -100,7 +102,7 @@ Litery i cyfry 1–9 pochodzą z czcionki systemu, której nie ma w kartridżu. 
 | L | skalowanie: sharp / nearest / linear |
 | G | obszar rzeki: na GPU z tekstur / piksel po pikselu (jak `-render`) |
 | M | dźwięk wł. / wył.: pociski czołgów, rakiety helikopterów i silnik samolotu, jak w grze (nie z oryginału, gdzie tryb demonstracyjny jest cichy); przy ruchu naprzód z każdą prędkością, silnik idzie za nią jak w samolocie, który przyspiesza lub zwalnia; wstecz dźwięk leci od tyłu, jak przewijana taśma |
-| Esc | wyjście z pełnego ekranu |
+| Esc | wyjście z pełnego ekranu; bez pulpitu (kmsdrm): wyjście z programu |
 | kliknięcie myszą | ukrywa wskaźnik myszy, dopóki mysz się nie ruszy (przejście na pełny ekran też) |
 
 W porównaniu z ekranami oryginału (tryb demonstracyjny, klatki 1000–2300, z wartościami RANDOM oryginału): obszar rzeki i panel zgadzają się piksel w piksel, przewijany pasek także, poza skrajnymi kolumnami (na lewo od 24, na prawo od 359), gdzie emulator inaczej obsługuje płynne przewijanie przy krawędzi.

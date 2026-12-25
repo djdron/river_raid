@@ -35,6 +35,8 @@ cmake -S rust -B rust/build/xcode -G Xcode -DRR_ARGS="path/to/River_Raid.rom"
 ```
 `RR_ARGS` gives the programs' arguments, `RR_WORKING_DIR` the folder they start in. Only cargo knows whether there is anything to build, so Visual Studio takes its projects for out of date at every start and asks; Tools → Options → Projects and Solutions → Build and Run → "Always build" stops the question (a build with nothing new takes a moment; the setting is Visual Studio's, for every solution).
 
+Without a desktop (a Linux console, e.g. a Raspberry Pi's): SDL draws on the screen itself (its `kmsdrm` driver) and reads the keyboard from `/dev/input`, which needs the groups `video`, `render` and `input` (`sudo usermod -aG video,render,input $USER`, then log in again) and, for SDL built from source, `libudev-dev`. There the pointer is hidden and Esc quits.
+
 ## Check against the C++ port
 ```
 rust/check.sh [-quick] <rom> [C++ build dir]
