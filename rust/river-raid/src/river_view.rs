@@ -836,7 +836,8 @@ fn main() {
 	let mut pointer = Pointer::default();
 	// kmsdrm (no desktop: the screen is the program's, and the window not flagged full screen)
 	// shows SDL's own pointer, which the game does not use
-	if video.current_video_driver() == "kmsdrm" {
+	let no_desktop = video.current_video_driver() == "kmsdrm";
+	if no_desktop {
 		pointer.hide(&mouse);
 	}
 
@@ -1011,6 +1012,8 @@ fn main() {
 							let fs = canvas.window().fullscreen_state() != sdl3::video::FullscreenType::Off;
 							let _ = canvas.window_mut().set_fullscreen(!fs);
 						}
+						// (no desktop: nothing else closes the viewer)
+						Keycode::Escape if no_desktop => return false,
 						Keycode::Escape => {
 							let _ = canvas.window_mut().set_fullscreen(false);
 						}

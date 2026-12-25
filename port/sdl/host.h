@@ -153,6 +153,9 @@ public:
 	bool setRefreshRate(double hz);
 	void setFilter(Filter filter);        // Filter::Sharp by default
 	bool fullscreen() const;
+	// no desktop (SDL's kmsdrm, e.g. a Raspberry Pi's console): the screen is the program's, no
+	// window to leave full screen and none to close; Esc quits there
+	bool noDesktop() const;
 	void setFullscreen(bool on);
 
 	// The picture: width x height pixels, 0xRRGGBB, one row after another. Fill it, then

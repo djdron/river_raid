@@ -715,6 +715,8 @@ int main(int argc, char **argv) {
 			if (e.type != host::Event::Type::KeyDown || e.repeat) continue;
 			if (e.key == Key::F || e.key == Key::F11 || (e.alt && e.key == Key::Return)) {
 				window.setFullscreen(!window.fullscreen());
+			} else if (e.key == Key::Escape && window.noDesktop()) {
+				running = false;   // (no desktop: nothing else closes the game)
 			} else if (e.key == Key::Escape && window.fullscreen()) {
 				window.setFullscreen(false);
 			} else if (e.key == Key::C) {

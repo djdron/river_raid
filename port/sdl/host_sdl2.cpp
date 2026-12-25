@@ -389,6 +389,11 @@ Gamepad Host::gamepad(int index) const {
 
 void Host::setTitle(const std::string &title) { SDL_SetWindowTitle(impl_->window, title.c_str()); }
 
+bool Host::noDesktop() const {
+	const char *driver = SDL_GetCurrentVideoDriver();
+	return driver && !SDL_strcmp(driver, "kmsdrm");
+}
+
 bool Host::fullscreen() const { return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_FULLSCREEN) != 0; }
 
 // Full screen on the desktop's resolution (or in setRefreshRate()'s mode). SDL2 keeps the pointer at the same place in the

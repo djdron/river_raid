@@ -298,7 +298,7 @@ bool Host::open(const char *title, int width, int height, double pixelAspect, in
 	step("the renderer");
 	// kmsdrm (no desktop: the screen is the program's, and the window not flagged full screen)
 	// shows SDL's own pointer, which the game does not use
-	if (const char *driver = SDL_GetCurrentVideoDriver(); driver && !SDL_strcmp(driver, "kmsdrm")) h.hidePointer();
+	if (noDesktop()) h.hidePointer();
 #ifdef SDL_PLATFORM_WINRT
 	h.fitHeight();   // UWP opens the window in the size it had the last time
 #endif
@@ -535,6 +535,11 @@ Gamepad Host::gamepad(int index) const {
 }
 
 void Host::setTitle(const std::string &title) { SDL_SetWindowTitle(impl_->window, title.c_str()); }
+
+bool Host::noDesktop() const {
+	const char *driver = SDL_GetCurrentVideoDriver();
+	return driver && !SDL_strcmp(driver, "kmsdrm");
+}
 
 bool Host::fullscreen() const { return (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_FULLSCREEN) != 0; }
 

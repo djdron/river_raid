@@ -934,7 +934,10 @@ int main(int argc, char **argv) {
 				case Key::F2: attract.soundTest(1); break;
 				case Key::F3: attract.soundTest(2); break;
 				case Key::F: window.setFullscreen(!window.fullscreen()); break;
-				case Key::Escape: if (window.fullscreen()) window.setFullscreen(false); break;
+				case Key::Escape:   // (no desktop: nothing else closes the viewer)
+					if (window.noDesktop()) running = false;
+					else if (window.fullscreen()) window.setFullscreen(false);
+					break;
 				default: break;
 				}
 			}
