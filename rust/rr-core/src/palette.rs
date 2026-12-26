@@ -164,7 +164,10 @@ fn pal_colour(hue: usize) -> (f64, f64) {
 fn atari800_rgb(colour: u8, pal: bool) -> [u8; 3] {
 	let hue = (colour >> 4) as usize;
 	let lum = (colour & 0x0F) as usize;
-	let y = (LUMA[lum] - LUMA[0]) / (LUMA[15] - LUMA[0]);
+	// (the luminance in the video levels 16-235, atari800's standard preset's black and white)
+	const BLACK: f64 = 16.0 / 255.0;
+	const WHITE: f64 = 235.0 / 255.0;
+	let y = BLACK + (LUMA[lum] - LUMA[0]) / (LUMA[15] - LUMA[0]) * (WHITE - BLACK);
 	let (mut r, mut g, mut b) = (y, y, y);
 	if hue != 0 && pal {
 		let (u, v) = pal_colour(hue);

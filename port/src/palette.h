@@ -12,8 +12,8 @@ namespace rr {
 //             white 255. The default.
 //   Atari800: the emulator atari800, the reference the port is checked against (luminance
 //             levels from GTIA data, hues from the colour delay line, CRT gamma 2.35 converted
-//             to sRGB); darker in the middle tones. Stretched to black 0 / white 255 (atari800
-//             itself uses the video levels 16-235).
+//             to sRGB, the luminance in the video levels 16-235 as atari800's standard
+//             preset); as the emulator shows its colours by default.
 enum class PaletteModel { Altirra, Atari800 };
 
 const char *paletteName(PaletteModel model);

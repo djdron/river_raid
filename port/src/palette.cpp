@@ -86,8 +86,9 @@ void altirraRgb(uint8_t colour, uint8_t rgb[3], bool pal) {
 }
 
 // ---- atari800 -----------------------------------------------------------------------------
-// Following atari800 (colours_ntsc.c, colours_pal.c) with its default settings, except the
-// output levels.
+// Following atari800 (colours_ntsc.c, colours_pal.c) with its default settings: the luminance
+// in the video levels 16-235 (its standard preset's black and white levels), then the CRT's
+// gamma; so black is not 0, and the dark colours are as light as the emulator shows them.
 
 // atari800: GTIA output level of the 16 luminances relative to the highest (from GTIA data).
 constexpr double kLuma[16] = {0.6941, 0.7091, 0.7241, 0.7401, 0.7560, 0.7741, 0.7931, 0.8121,
@@ -135,7 +136,8 @@ void palColour(int hue, double &u, double &v) {
 
 void atari800Rgb(uint8_t colour, uint8_t rgb[3], bool pal) {
 	const int hue = colour >> 4, lum = colour & 0x0F;
-	const double y = (kLuma[lum] - kLuma[0]) / (kLuma[15] - kLuma[0]);
+	constexpr double kBlack = 16.0 / 255.0, kWhite = 235.0 / 255.0;   // the video levels
+	const double y = kBlack + (kLuma[lum] - kLuma[0]) / (kLuma[15] - kLuma[0]) * (kWhite - kBlack);
 	double r = y, g = y, b = y;
 	if (hue && pal) {
 		double u, v;
