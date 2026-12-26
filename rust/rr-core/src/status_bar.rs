@@ -180,6 +180,23 @@ pub fn status_layout(pal: bool) -> &'static StatusLayout {
 pub const NORMAL_LEFT: i32 = 32;
 /// by bits 7-6 of a code
 pub const PANEL_COLOURS: [u8; 4] = [0x1E, 0x8E, 0x1E, 0x00];
+/// The panel's colours this frame (DLI B67F-B6AA), from PANEL_COLOURS: PF2 $8E for player 2 once a
+/// plane of the game has been lost (the panel marks the player); and while the plane waits or the
+/// river refills ($76 $01-$7F, not in the attract mode), the player's colour (PF0, or PF1 for the
+/// marked player 2) is the panel's grey $06 in the frames whose bits 5-4 of $18 are 0: it blinks.
+pub fn panel_colours(plane_state: u8, attract_flags: u8, frame_count: u8, respawned: u8, player: u8) -> [u8; 4] {
+	let mut colours = PANEL_COLOURS;
+	// B68E-B696: Y and X
+	let marked = usize::from(respawned != 0 && player != 0);
+	if marked != 0 {
+		colours[2] = 0x8E;
+	}
+	// B69A-B6AA
+	if plane_state != 0 && (plane_state | attract_flags) & 0x80 == 0 && frame_count & 0x30 == 0 {
+		colours[marked] = 0x06;
+	}
+	colours
+}
 pub const SCROLLER_COLOUR: u8 = 0x0C;
 /// the scrolling line's characters (wide playfield)
 pub const SCROLLER_CHARS: usize = 25;
@@ -188,7 +205,8 @@ pub fn needle_position(fuel: u8) -> i32 {
 	fuel as i32 / 8 + 0x5C
 }
 
-/// Draws rows 180..239: the panel, the fuel needle, the logo and the scrolling line.
+/// Draws rows 180..239: the panel, the fuel needle, the logo and the scrolling line; colours: the
+/// panel's (panel_colours()).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_status_bar(
 	rom: &Rom,
@@ -199,6 +217,7 @@ pub fn draw_status_bar(
 	logo_x: u8,
 	screen: &mut Screen,
 	pal: bool,
+	colours: &[u8; 4],
 ) {
 	let layout = status_layout(pal);
 	for row in screen.iter_mut().skip(RIVER_TOP + RIVER_ROWS) {
@@ -212,7 +231,7 @@ pub fn draw_status_bar(
 		plot(screen, y, needle_x, 4, 0x1E);
 	}
 	for r in 0..3 {
-		draw_mode6(screen, layout.rows[r], &panel[r * 20..r * 20 + 20], &cs.panel, &PANEL_COLOURS, NORMAL_LEFT);
+		draw_mode6(screen, layout.rows[r], &panel[r * 20..r * 20 + 20], &cs.panel, colours, NORMAL_LEFT);
 	}
 	for k in 0..7 {
 		let colour = rom.logo_colour(6 - k);

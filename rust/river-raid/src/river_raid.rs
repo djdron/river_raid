@@ -37,8 +37,8 @@ use rr_core::pokey_random::PokeyRandom;
 use rr_core::pokey_sound::PokeySound;
 use rr_core::rom::Rom;
 use rr_core::status_bar::{
-	build_charsets, draw_status_bar, initial_panel, Charsets, Screen, Scroller, PANEL_BYTES, RIVER_ROWS, RIVER_TOP, SCREEN_HEIGHT,
-	SCREEN_WIDTH,
+	build_charsets, draw_status_bar, initial_panel, Charsets, Screen, Scroller, PANEL_BYTES, PANEL_COLOURS, RIVER_ROWS, RIVER_TOP,
+	SCREEN_HEIGHT, SCREEN_WIDTH,
 };
 use rr_core::tv::{tv_system, TvSystem};
 use rr_host::sprite_render::{self, SpriteRender};
@@ -131,7 +131,7 @@ impl<'r> Atari<'r> {
 				self.power_on_scroller.step(true);
 			}
 			let (panel, scroller, logo) = (self.power_on_panel, self.power_on_scroller, self.power_on_logo);
-			self.status_bar(&panel, 0xFF, &scroller, logo);
+			self.status_bar(&panel, 0xFF, &scroller, logo, &PANEL_COLOURS);
 		} else {
 			if self.frame == game_start {
 				self.game.start_attract(self.pal);
@@ -172,8 +172,8 @@ impl<'r> Atari<'r> {
 					row.fill(0);
 				}
 			} else {
-				let (chars, fuel, scroller, logo_x) = (out.panel.chars, out.fuel, *out.scroller, out.logo_x);
-				self.status_bar(&chars, fuel, &scroller, logo_x);
+				let (chars, fuel, scroller, logo_x, colours) = (out.panel.chars, out.fuel, *out.scroller, out.logo_x, out.panel_colours);
+				self.status_bar(&chars, fuel, &scroller, logo_x, &colours);
 			}
 		}
 		self.random.next_frame();
@@ -192,12 +192,12 @@ impl<'r> Atari<'r> {
 	/// How the river area is drawn: into the screen buffer (pixels), and what the GPU's sprites
 	/// draw captured (sprites); both for the checks.
 	/// The rows below the river: into the screen buffer, and/or captured for the GPU's sprites.
-	fn status_bar(&mut self, panel: &[u8; PANEL_BYTES], fuel: u8, scroller: &Scroller, logo_x: u8) {
+	fn status_bar(&mut self, panel: &[u8; PANEL_BYTES], fuel: u8, scroller: &Scroller, logo_x: u8, colours: &[u8; 4]) {
 		if self.draw_pixels {
-			draw_status_bar(self.rom, &self.charsets, panel, fuel, scroller, logo_x, &mut self.screen, self.pal);
+			draw_status_bar(self.rom, &self.charsets, panel, fuel, scroller, logo_x, &mut self.screen, self.pal, colours);
 		}
 		if self.capture_sprites {
-			sprite_render::capture_status(panel, fuel, scroller, logo_x, self.pal, &mut self.status);
+			sprite_render::capture_status(panel, fuel, scroller, logo_x, self.pal, colours, &mut self.status);
 		}
 	}
 

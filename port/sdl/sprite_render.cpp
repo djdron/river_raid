@@ -340,7 +340,7 @@ void SpriteRender::drawDecorations(Host &host, const Frame &f, const uint32_t pa
 }
 
 void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
-		const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s) {
+		const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s, const uint8_t colours[4]) {
 	s.valid = true;
 	s.charsets = &cs;
 	std::memcpy(s.panel, panel, rr::kPanelBytes);
@@ -348,6 +348,7 @@ void SpriteRender::capture(const rr::Charsets &cs, const uint8_t panel[rr::kPane
 	s.scroller = scroller;
 	s.logoX = logoX;
 	s.pal = pal;
+	std::memcpy(s.colours, colours, 4);
 }
 
 // drawStatusBar()'s order: the grey, the needle, the panel's characters over them, the logo,
@@ -402,7 +403,7 @@ void SpriteRender::drawStatus(Host &host, const Status &s, const uint32_t palett
 	for (int r = 0; r < 3; r++)
 		for (int c = 0; c < 20; c++) {
 			const uint8_t code = s.panel[r * 20 + c];
-			character(0, code, rr::kPanelColours[code >> 6], rr::kNormalLeft + 16 * c, layout.rows[r]);
+			character(0, code, s.colours[code >> 6], rr::kNormalLeft + 16 * c, layout.rows[r]);
 		}
 
 	for (int k = 0; k < 7; k++) {

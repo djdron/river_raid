@@ -9,7 +9,7 @@ use rr_core::game::{Game, Input};
 use rr_core::os_font::builtin_os_font;
 use rr_core::pokey_random::PokeyRandom;
 use rr_core::rom::Rom;
-use rr_core::status_bar::{build_charsets, draw_status_bar, Screen, SCREEN_HEIGHT, SCREEN_WIDTH};
+use rr_core::status_bar::{build_charsets, draw_status_bar, Screen, PANEL_COLOURS, SCREEN_HEIGHT, SCREEN_WIDTH};
 use rr_core::tv::tv_system;
 use std::cell::RefCell;
 use std::fmt::Write as _;
@@ -155,7 +155,7 @@ fn main() {
 				row.fill(0);
 			}
 		} else {
-			draw_status_bar(&rom, &cs, &s.panel().chars, s.plane().fuel, s.scroller(), s.logo_shown(), &mut screen, pal);
+			draw_status_bar(&rom, &cs, &s.panel().chars, s.plane().fuel, s.scroller(), s.logo_shown(), &mut screen, pal, &PANEL_COLOURS);
 		}
 		let c = s.console();
 		let p = s.plane();

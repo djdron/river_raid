@@ -76,6 +76,12 @@ constexpr int kVisFirst = 4, kVisLast = 379;
 constexpr int kPanelTop = 181;
 constexpr int kNormalLeft = 32;   // normal-width playfield (DMACTL $3E): the panel's left column
 constexpr uint8_t kPanelColours[4] = {0x1E, 0x8E, 0x1E, 0x00};   // by bits 7-6 of a code
+// The panel's colours this frame (DLI B67F-B6AA), from kPanelColours: PF2 $8E for player 2 once a
+// plane of the game has been lost (the panel marks the player); and while the plane waits or the
+// river refills ($76 $01-$7F, not in the attract mode), the player's colour (PF0, or PF1 for the
+// marked player 2) is the panel's grey $06 in the frames whose bits 5-4 of $18 are 0: it blinks.
+void panelColours(uint8_t planeState, uint8_t attractFlags, uint8_t frameCount, uint8_t respawned, uint8_t player,
+		uint8_t colours[4]);
 constexpr uint8_t kScrollerColour = 0x0C;
 constexpr int kScrollerChars = 25;   // the scrolling line's characters (wide playfield)
 // Rows of the panel and the scrolling line, as the end of the display list ($B77A, NTSC or PAL
@@ -91,8 +97,10 @@ const StatusLayout &statusLayout(bool pal);
 inline int needlePosition(uint8_t fuel) { return fuel / 8 + 0x5C; }
 
 // Draws rows 180..239. fuel is $5B (the gauge needle); logoX is the logo position the display
-// uses this frame (the value before the frame's step()); pal: the PAL machine's layout.
+// uses this frame (the value before the frame's step()); pal: the PAL machine's layout; colours:
+// the panel's (panelColours()).
 void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPanelBytes], uint8_t fuel,
-		const Scroller &scroller, uint8_t logoX, uint8_t screen[kScreenHeight][kScreenWidth], bool pal = false);
+		const Scroller &scroller, uint8_t logoX, uint8_t screen[kScreenHeight][kScreenWidth], bool pal = false,
+		const uint8_t colours[4] = kPanelColours);
 
 }  // namespace rr

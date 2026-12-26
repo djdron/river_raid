@@ -81,11 +81,13 @@ public:
 		rr::Scroller scroller;
 		uint8_t logoX = 0;
 		bool pal = false;
+		uint8_t colours[4] = {};   // the panel's (rr::panelColours())
 	};
 
 	void capture(const rr::Game &game, Frame &f) const;
 	static void capture(const rr::Charsets &cs, const uint8_t panel[rr::kPanelBytes], uint8_t fuel,
-			const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s);
+			const rr::Scroller &scroller, uint8_t logoX, bool pal, Status &s,
+			const uint8_t colours[4] = rr::kPanelColours);
 	// The frame's river area and the rows below it into the host's layers (between beginLayers
 	// and endLayers); palette: the 256 colours, 0xRRGGBB; viewLeft: the screen buffer's column
 	// at the picture's x 0.

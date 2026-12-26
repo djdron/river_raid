@@ -24,8 +24,8 @@ use rr_core::river_gen::Line;
 use rr_core::rom::Rom;
 use rr_core::sound::AttractSound;
 use rr_core::status_bar::{
-	build_charsets, draw_status_bar, initial_panel, show_panel_bridge, Charsets, Screen, Scroller, PANEL_BYTES, RIVER_ROWS, RIVER_TOP,
-	SCREEN_HEIGHT, SCREEN_WIDTH,
+	build_charsets, draw_status_bar, initial_panel, show_panel_bridge, Charsets, Screen, Scroller, PANEL_BYTES, PANEL_COLOURS, RIVER_ROWS,
+	RIVER_TOP, SCREEN_HEIGHT, SCREEN_WIDTH,
 };
 use rr_core::tv::tv_system;
 use rr_host::sprite_render::{self, SpriteRender};
@@ -523,10 +523,10 @@ impl<'r> Attract<'r> {
 		if self.lines() > 0 {
 			show_panel_bridge(&mut panel, self.bridge(target.max(0)));
 		}
-		draw_status_bar(self.rom, &self.charsets, &panel, 0xFF, &m.scroller, m.logo_shown, screen, self.pal);
+		draw_status_bar(self.rom, &self.charsets, &panel, 0xFF, &m.scroller, m.logo_shown, screen, self.pal, &PANEL_COLOURS);
 		if self.capture_sprites {
 			let (scroller, logo) = (m.scroller, m.logo_shown);
-			sprite_render::capture_status(&panel, 0xFF, &scroller, logo, self.pal, &mut self.status);
+			sprite_render::capture_status(&panel, 0xFF, &scroller, logo, self.pal, &PANEL_COLOURS, &mut self.status);
 		}
 		// full tank
 	}

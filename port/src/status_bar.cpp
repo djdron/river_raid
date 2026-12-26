@@ -98,12 +98,21 @@ void Scroller::step(bool attract) {
 	logoX = logo;
 }
 
+void panelColours(uint8_t planeState, uint8_t attractFlags, uint8_t frameCount, uint8_t respawned, uint8_t player,
+		uint8_t colours[4]) {
+	for (int i = 0; i < 4; i++) colours[i] = kPanelColours[i];
+	const int marked = respawned && player ? 1 : 0;   // B68E-B696: Y and X
+	if (marked) colours[2] = 0x8E;
+	if (planeState && !((planeState | attractFlags) & 0x80) && !(frameCount & 0x30)) colours[marked] = 0x06;   // B69A-B6AA
+}
+
 void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPanelBytes], uint8_t fuel,
-		const Scroller &scroller, uint8_t logoX, uint8_t screen[kScreenHeight][kScreenWidth], bool pal) {
+		const Scroller &scroller, uint8_t logoX, uint8_t screen[kScreenHeight][kScreenWidth], bool pal,
+		const uint8_t colours[4]) {
 	const StatusLayout &layout = statusLayout(pal);
 	for (int y = kRiverTop + kRiverRows; y < kScreenHeight; y++) std::memset(screen[y], 0, kScreenWidth);
 
-	// Panel (DLI B66B-B6BC): background $06, colours PF0 $1E, PF1 $8E, PF2 $1E, PF3 $00.
+	// Panel (DLI B66B-B6BC): background $06, colours PF0-PF3 (panelColours()).
 	// Playfield has priority over sprites (PRIOR 4).
 	for (int y = kPanelTop; y <= layout.panelBottom; y++)
 		for (int x = kBackFirst; x <= kBackLast; x++) screen[y][x] = 0x06;
@@ -111,7 +120,7 @@ void drawStatusBar(const Rom &rom, const Charsets &cs, const uint8_t panel[kPane
 	// PAL), horizontal position $5B / 8 + $5C (B527)
 	const int needleX = columnOf(needlePosition(fuel));
 	for (int y = layout.needleTop; y < layout.needleTop + 10; y++) plot(screen, y, needleX, 4, 0x1E);
-	for (int r = 0; r < 3; r++) drawMode6(screen, layout.rows[r], panel + r * 20, 20, cs.panel, kPanelColours, kNormalLeft);
+	for (int r = 0; r < 3; r++) drawMode6(screen, layout.rows[r], panel + r * 20, 20, cs.panel, colours, kNormalLeft);
 
 	// Rainbow logo (DLI B72A-B773): player 3 at quad width (data $FC) at logoX and player 2
 	// (data $FF) starting $15 colour clocks right of it, one clock further left on each row,

@@ -174,17 +174,27 @@ pub struct Status {
 	scroller: Scroller,
 	logo_x: u8,
 	pal: bool,
+	/// the panel's (panel_colours())
+	colours: [u8; 4],
 }
 
 impl Default for Status {
 	fn default() -> Self {
-		Status { valid: false, panel: [0; PANEL_BYTES], fuel: 0, scroller: Scroller::default(), logo_x: 0, pal: false }
+		Status {
+			valid: false,
+			panel: [0; PANEL_BYTES],
+			fuel: 0,
+			scroller: Scroller::default(),
+			logo_x: 0,
+			pal: false,
+			colours: PANEL_COLOURS,
+		}
 	}
 }
 
 /// What draw_status_bar() would draw now.
-pub fn capture_status(panel: &[u8; PANEL_BYTES], fuel: u8, scroller: &Scroller, logo_x: u8, pal: bool, s: &mut Status) {
-	*s = Status { valid: true, panel: *panel, fuel, scroller: *scroller, logo_x, pal };
+pub fn capture_status(panel: &[u8; PANEL_BYTES], fuel: u8, scroller: &Scroller, logo_x: u8, pal: bool, colours: &[u8; 4], s: &mut Status) {
+	*s = Status { valid: true, panel: *panel, fuel, scroller: *scroller, logo_x, pal, colours: *colours };
 }
 
 /// The atlas of the characters' shapes: 64 in a row, 16 x 8 each, white.
@@ -1036,7 +1046,7 @@ impl<'r, 't> SpriteRender<'r, 't> {
 					for (r, &row) in layout.rows.iter().enumerate() {
 						for col in 0..20 {
 							let code = st.panel[r * 20 + col];
-							character(c, t, 0, code, PANEL_COLOURS[(code >> 6) as usize], NORMAL_LEFT + 16 * col as i32, row);
+							character(c, t, 0, code, st.colours[(code >> 6) as usize], NORMAL_LEFT + 16 * col as i32, row);
 						}
 					}
 				}

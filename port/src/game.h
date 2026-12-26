@@ -110,8 +110,13 @@ public:
 		uint8_t logoX;             // the logo position the display uses this frame
 		bool screenOff;            // idle too long: the original turns the screen off
 		const PokeyRegs &pokey;    // the sound registers
+		uint8_t panelColours[4];   // the panel's colours this frame (panelColours())
 	};
-	Output output() const { return {panel_, plane_.fuel, scroller_, logoShown_, console_.screenOff(), pokey_}; }
+	Output output() const {
+		Output o{panel_, plane_.fuel, scroller_, logoShown_, console_.screenOff(), pokey_, {}};
+		panelColours(plane_.state, console_.attractFlags, console_.frameCount, match_.respawned, match_.player, o.panelColours);
+		return o;
+	}
 
 	// Reading the state (field comments in the private part give the original's RAM addresses)
 	const World &world() const { return world_; }

@@ -144,7 +144,7 @@ public:
 				spriteFrame_.valid = false;
 				status_.valid = false;
 			} else {
-				statusBar(out.panel.chars, out.fuel, out.scroller, out.logoX);
+				statusBar(out.panel.chars, out.fuel, out.scroller, out.logoX, out.panelColours);
 			}
 		}
 		random_.nextFrame();
@@ -201,9 +201,10 @@ private:
 	bool sound_ = true;
 
 	// The rows below the river: into the screen buffer, and/or captured for the GPU's sprites.
-	void statusBar(const uint8_t panel[rr::kPanelBytes], uint8_t fuel, const rr::Scroller &scroller, uint8_t logoX) {
-		if (drawPixels_) rr::drawStatusBar(rom_, charsets_, panel, fuel, scroller, logoX, screen_, pal_);
-		if (captureSprites_) host::SpriteRender::capture(charsets_, panel, fuel, scroller, logoX, pal_, status_);
+	void statusBar(const uint8_t panel[rr::kPanelBytes], uint8_t fuel, const rr::Scroller &scroller, uint8_t logoX,
+			const uint8_t colours[4] = rr::kPanelColours) {
+		if (drawPixels_) rr::drawStatusBar(rom_, charsets_, panel, fuel, scroller, logoX, screen_, pal_, colours);
+		if (captureSprites_) host::SpriteRender::capture(charsets_, panel, fuel, scroller, logoX, pal_, status_, colours);
 	}
 	bool drawPixels_ = true, captureSprites_ = false;
 	std::vector<int16_t> audio_;

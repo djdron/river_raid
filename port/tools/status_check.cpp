@@ -64,7 +64,9 @@ int main(int argc, char **argv) {
 		}
 		std::fseek(scr, f * frameBytes, SEEK_SET);
 		if (std::fread(want, 1, size_t(frameBytes), scr) != size_t(frameBytes)) break;
-		rr::drawStatusBar(rom, cs, &mem[0x1000], mem[0x5B], sc, prev[0x27], got, pal);
+		uint8_t colours[4];
+		rr::panelColours(mem[0x76], mem[0x29], mem[0x18], mem[0x79], mem[0x77], colours);
+		rr::drawStatusBar(rom, cs, &mem[0x1000], mem[0x5B], sc, prev[0x27], got, pal, colours);
 		compared++;
 		bool panelSame = true, scrollerSame = true, edges = true;
 		for (int y = rr::kRiverTop + rr::kRiverRows; y < rr::kScreenHeight; y++) {

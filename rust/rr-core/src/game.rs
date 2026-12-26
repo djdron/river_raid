@@ -17,7 +17,7 @@ use crate::river_draw::bank_colour;
 use crate::river_gen::{BANK_SHADE, BRIDGE_BLOCK};
 use crate::rom::{object, Rom};
 use crate::sound::{self, AttractSound, PokeyRegs, SoundContext, Sounds};
-use crate::status_bar::{Scroller, PANEL_BYTES};
+use crate::status_bar::{panel_colours, Scroller, PANEL_BYTES};
 use crate::world::{World, WorldState};
 
 /// The edge's and the water's colours, the water's while a hit bridge flashes (all 0 while the
@@ -123,6 +123,8 @@ pub struct Output<'a> {
 	pub logo_x: u8,
 	pub screen_off: bool,
 	pub pokey: &'a PokeyRegs,
+	/// the panel's colours this frame (panel_colours())
+	pub panel_colours: [u8; 4],
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -385,6 +387,13 @@ impl<'r> Game<'r> {
 			logo_x: self.st.logo_shown,
 			screen_off: self.st.console.screen_off(),
 			pokey: &self.st.pokey,
+			panel_colours: panel_colours(
+				self.st.plane.state,
+				self.st.console.attract_flags,
+				self.st.console.frame_count,
+				self.st.matsh.respawned,
+				self.st.matsh.player,
+			),
 		}
 	}
 	pub fn keep_line_states(&mut self, keep: bool) {
