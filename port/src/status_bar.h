@@ -30,11 +30,12 @@ constexpr int kScreenHeight = 240;
 constexpr int kRiverTop = 20;
 constexpr int kRiverRows = 160;
 // Where the game's picture is: the river and the panel take columns 24-359, the scrolling line
-// is wider and reaches columns 10-373 (as far as anything is ever drawn); lines 20-217, with a
+// is wider and, as the logo's sprites, reaches columns 4-379 (colour clocks 34-221, the whole
+// visible line, a little more than a TV showed); lines 20-217, with a
 // line to spare above and below. Shown by default, so the whole scrolling line stays visible,
 // with narrow black strips beside the river and panel; the rest of the frame is the black
 // border above and below.
-constexpr int kPictureLeft = 10, kPictureWidth = 364;
+constexpr int kPictureLeft = 4, kPictureWidth = 376;
 constexpr int kPictureTop = 19;
 inline int pictureHeight(bool pal) { return pal ? 213 : 200; }
 
@@ -71,7 +72,7 @@ struct Scroller {
 // (port/sdl/sprite_render.h): the panel background spans columns kBackFirst..kBackLast,
 // characters and sprites kVisFirst..kVisLast.
 constexpr int kBackFirst = 24, kBackLast = 359;
-constexpr int kVisFirst = 10, kVisLast = 373;
+constexpr int kVisFirst = 4, kVisLast = 379;
 constexpr int kPanelTop = 181;
 constexpr int kNormalLeft = 32;   // normal-width playfield (DMACTL $3E): the panel's left column
 constexpr uint8_t kPanelColours[4] = {0x1E, 0x8E, 0x1E, 0x00};   // by bits 7-6 of a code

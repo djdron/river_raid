@@ -84,7 +84,7 @@
 namespace {
 
 // Part of the 384 x 240 screen buffer shown in the window: everything that is ever drawn.
-constexpr int kViewLeft = 10, kViewWidth = 364;
+constexpr int kViewLeft = 4, kViewWidth = 376;
 constexpr int kViewTop = 0, kViewHeight = rr::kScreenHeight;
 constexpr int kScale = 6;   // initial window scale (less if the screen is smaller)
 constexpr int kSampleRate = 48000;

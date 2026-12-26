@@ -9,8 +9,8 @@ pub const SCREEN_WIDTH: usize = 384;
 pub const SCREEN_HEIGHT: usize = 240;
 pub const RIVER_TOP: usize = 20;
 pub const RIVER_ROWS: usize = 160;
-pub const PICTURE_LEFT: usize = 10;
-pub const PICTURE_WIDTH: usize = 364;
+pub const PICTURE_LEFT: usize = 4;
+pub const PICTURE_WIDTH: usize = 376;
 pub const PICTURE_TOP: usize = 19;
 pub fn picture_height(pal: bool) -> usize {
 	if pal {
@@ -130,8 +130,8 @@ fn column_of(hpos: i32) -> i32 {
 /// characters and sprites VIS_FIRST..=VIS_LAST.
 pub const BACK_FIRST: usize = 24;
 pub const BACK_LAST: usize = 359;
-pub const VIS_FIRST: i32 = 10;
-pub const VIS_LAST: i32 = 373;
+pub const VIS_FIRST: i32 = 4;
+pub const VIS_LAST: i32 = 379;
 
 fn plot(screen: &mut Screen, y: usize, x: i32, w: i32, c: u8) {
 	for i in x..x + w {

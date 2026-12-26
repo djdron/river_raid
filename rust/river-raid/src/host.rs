@@ -10,8 +10,8 @@ use sdl3::render::{FRect, ScaleMode, Texture, TextureCreator, WindowCanvas};
 use sdl3::video::WindowContext;
 
 /// The part of the 384 x 240 screen shown with the border: everything that is ever drawn.
-pub const VIEW_LEFT: usize = 10;
-pub const VIEW_WIDTH: usize = 364;
+pub const VIEW_LEFT: usize = 4;
+pub const VIEW_WIDTH: usize = 376;
 pub const VIEW_HEIGHT: usize = SCREEN_HEIGHT;
 pub const SCALE: u32 = 6;
 pub const SAMPLE_RATE: i32 = 48000;
